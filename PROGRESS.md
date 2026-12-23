@@ -7,8 +7,8 @@ Execution order: `00 → 01 → 03 → 04 → 05 → 06 → 07 → 02 → 08 →
 | 00 Repository Audit | PASS | pending | Baseline audit + gap matrix + gate table created |
 | 01 Foundation & Tenancy | PASS | b7a4adc | 8 API tests passed; migrations; RBAC/audit |
 | 03 Catalog & Checkout | PASS | 94027ec | 8 tests; server pricing, cart/COD checkout, digital downloads |
-| 04 Orders, Inventory & Shipping | PASS | pending | 24 API tests total (8 new); stock reserve/assemble/issue/release, mock shipping, ZR official adapter, Yalidine/Ecotrack blocked, webhooks |
-| 05 Returns, CRM & Finance | PENDING | — | |
+| 04 Orders, Inventory & Shipping | PASS | e1c0c18 | 24 API tests total (8 new); stock reserve/assemble/issue/release, mock shipping, ZR official adapter, Yalidine/Ecotrack blocked, webhooks |
+| 05 Returns, CRM & Finance | PASS | pending | 30 API tests total (6 new); returns inspect/restock, exchange, refunds, reviews+coupon, CRM dedup/merge, COD settlements, KPIs (estimated), PDF docs |
 | 06 MCP, Webhooks & Tracking | PENDING | — | |
 | 07 Security, Owner & Subscriptions | PENDING | — | |
 | 02 Storefront & Funnel Studio | PENDING | — | |

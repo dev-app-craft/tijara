@@ -8,7 +8,7 @@ ROLE_PERMISSIONS = {
         "catalog.read", "catalog.write", "orders.read", "orders.write", "orders.confirm",
         "orders.edit", "orders.ship", "inventory.read", "inventory.write", "shipping.read",
         "shipping.manage", "returns.read", "returns.write", "returns.inspect", "returns.approve",
-        "customers.read", "customers.write", "customers.merge", "reviews.moderate",
+        "customers.read", "customers.write", "customers.merge", "reviews.read", "reviews.moderate",
         "finance.read", "settlements.read", "settlements.write", "reports.read",
         "webhooks.read", "webhooks.write", "funnels.read", "funnels.write", "funnels.publish",
         "marketing.read", "marketing.write", "subscription.read", "subscription.manage",
@@ -16,7 +16,7 @@ ROLE_PERMISSIONS = {
     "order_staff": {
         "store.read", "catalog.read", "orders.read", "orders.write", "orders.confirm",
         "orders.edit", "orders.ship", "shipping.read", "returns.read", "returns.write",
-        "customers.read", "customers.write", "reports.read",
+        "customers.read", "customers.write", "reviews.read", "reports.read",
     },
     "inventory_staff": {
         "store.read", "catalog.read", "catalog.write", "inventory.read", "inventory.write",
@@ -25,11 +25,11 @@ ROLE_PERMISSIONS = {
     "finance": {
         "store.read", "orders.read", "finance.read", "finance.manage", "settlements.read",
         "settlements.write", "reports.read", "returns.read", "returns.approve",
-        "subscription.read", "subscription.manage",
+        "reviews.read", "subscription.read", "subscription.manage",
     },
     "viewer": {
         "store.read", "catalog.read", "orders.read", "inventory.read", "shipping.read",
-        "returns.read", "reports.read", "funnels.read", "webhooks.read", "marketing.read",
+        "returns.read", "reviews.read", "reports.read", "funnels.read", "webhooks.read", "marketing.read",
         "subscription.read",
     },
 }

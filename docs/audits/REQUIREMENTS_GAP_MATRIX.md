@@ -18,10 +18,10 @@ This matrix is updated after each phase; evidence means a command/test or a file
 | R-11 | ZR official adapter; Yalidine/Ecotrack blocked adapters + mocks | 04 | PASS (adapters) / BLOCKED (live calls) | ZR official contract implemented, Yalidine/Ecotrack raise AdapterBlockedOfficial, mock adapter test-only; no live network call |
 | R-12 | One order = one shipment, single pickup warehouse, cancel-before-replace | 04 | PASS | active-shipment uniqueness, cancel-before-replacement edit test |
 | R-13 | Shipping webhooks: signature, dedup, replay/out-of-order | 04 | PASS (mock) | signature, duplicate, stale, terminal tests; ZR webhook contract not documented → BLOCKED |
-| R-14 | Returns inspection before restock, exchange, offline refund record | 05 | NOT_IMPLEMENTED | Return tests |
-| R-15 | Reviews after delivery, approval, atomic coupon reward | 05 | NOT_IMPLEMENTED | Review/coupon tests |
-| R-16 | CRM dedup/merge, COD settlement, costs, expenses, KPIs | 05 | NOT_IMPLEMENTED | Finance tests |
-| R-17 | Printable PDF documents (monthly, return, exchange) | 05 | NOT_IMPLEMENTED | PDF generation test |
+| R-14 | Returns inspection before restock, exchange, offline refund record | 05 | PASS | `apps/finance/tests.py` return, exchange, reject and refund tests |
+| R-15 | Reviews after delivery, approval, atomic coupon reward | 05 | PASS | delivered-only eligibility, single review, approval coupon `max_uses=1` |
+| R-16 | CRM dedup/merge, COD settlement, costs, expenses, KPIs | 05 | PASS | customer dedup/merge, settlement discrepancy/reconcile, KPI math with estimated flag |
+| R-17 | Printable PDF documents (monthly, return, exchange) | 05 | PASS | `%PDF` response check; Latin/numeric layout (Arabic shaping not in PDF yet) |
 | R-18 | Merchant webhooks via outbox, signing, retries, DLQ | 06 | NOT_IMPLEMENTED | Webhook delivery tests |
 | R-19 | MCP levels, scopes, approvals, rate limits, audit, revocation | 06 | NOT_IMPLEMENTED | MCP tests |
 | R-20 | Ad tracking GA4/GTM/Meta/TikTok config, dedup, consent, PII | 06 | NOT_IMPLEMENTED | Tracking tests |

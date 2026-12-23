@@ -78,6 +78,9 @@ def checkout(store, cart_token, data, request=None):
         cart.coupon = coupon
     recalculate_cart(cart)
 
+    from apps.crm.services import upsert_customer
+
+    customer = upsert_customer(store, data.get("customer_name", ""), data.get("phone", ""), data.get("email", ""))
     order = Order.objects.create(
         store=store,
         number=_order_number(store),
@@ -85,6 +88,7 @@ def checkout(store, cart_token, data, request=None):
         payment_status="pending_verification" if execution_type == "digital" else "cod_pending",
         execution_type=execution_type,
         fulfillment_type=execution_type,
+        customer=customer,
         customer_name=customer_name,
         phone=phone,
         email=email,

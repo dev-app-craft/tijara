@@ -6,10 +6,16 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
 from apps.catalog import urls as catalog_urls
 from apps.orders import urls_public as orders_public_urls
+from apps.crm import urls as crm_urls
+from apps.finance import urls as finance_urls
 from apps.orders import urls_store as orders_store_urls
+from apps.returns import urls as returns_urls
 from common.views import healthz, readyz
 
-store_patterns = catalog_urls.urlpatterns + orders_store_urls.urlpatterns
+store_patterns = (
+    catalog_urls.urlpatterns + orders_store_urls.urlpatterns
+    + returns_urls.urlpatterns + crm_urls.urlpatterns + finance_urls.urlpatterns
+)
 public_patterns = catalog_urls.public_urlpatterns + orders_public_urls.urlpatterns
 
 urlpatterns = [
