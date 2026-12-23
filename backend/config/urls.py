@@ -4,7 +4,13 @@ from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
+from apps.catalog import urls as catalog_urls
+from apps.orders import urls_public as orders_public_urls
+from apps.orders import urls_store as orders_store_urls
 from common.views import healthz, readyz
+
+store_patterns = catalog_urls.urlpatterns + orders_store_urls.urlpatterns
+public_patterns = catalog_urls.public_urlpatterns + orders_public_urls.urlpatterns
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -13,6 +19,9 @@ urlpatterns = [
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="docs"),
     path("api/v1/", include("apps.accounts.urls")),
+    path("api/v1/stores/", include(store_patterns)),
+    path("api/v1/storefront/", include(public_patterns)),
+    path("api/v1/downloads/<str:token>", __import__("apps.orders.views", fromlist=["DownloadView"]).DownloadView.as_view()),
 ]
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

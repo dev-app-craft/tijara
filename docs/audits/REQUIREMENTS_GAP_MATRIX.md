@@ -9,10 +9,10 @@ This matrix is updated after each phase; evidence means a command/test or a file
 | R-02 | Tenant-scoped users, merchants, stores, memberships | 01 | VERIFIED_COMPLETE | 8 API tests incl. cross-tenant 404 denials |
 | R-03 | Server-side RBAC incl. separate finance permissions | 01/05 | VERIFIED_COMPLETE (phase 01); finance workflows phase 05 | Permission map + viewer denial test; finance endpoints in phase 05 |
 | R-04 | Audit log with actor/before/after/reason | 01 | VERIFIED_COMPLETE | Audit test on store update |
-| R-05 | Five product types, variants, options, media, bundles | 03 | NOT_IMPLEMENTED | Catalog API tests |
-| R-06 | Decimal pricing, discounts, tier prices, snapshots | 03 | NOT_IMPLEMENTED | Pricing tests |
-| R-07 | Digital private files + manual payment approval + signed limited downloads | 03 | NOT_IMPLEMENTED | Download lifecycle tests |
-| R-08 | Cart/checkout COD, no mixed digital/physical cart | 03 | NOT_IMPLEMENTED | Checkout tests |
+| R-05 | Five product types, variants, options, media, bundles | 03 | VERIFIED_COMPLETE | Catalog API + upload validation tests |
+| R-06 | Decimal pricing, discounts, tier prices, snapshots | 03 | VERIFIED_COMPLETE | Tier/option/discount/coupon pricing test; snapshots created |
+| R-07 | Digital private files + manual payment approval + signed limited downloads | 03 | VERIFIED_COMPLETE | Approve/reject/reissue/expiry/limit tests; raw token not stored |
+| R-08 | Cart/checkout COD, no mixed digital/physical cart | 03 | VERIFIED_COMPLETE | Checkout + mixed cart + coupon limit tests |
 | R-09 | Order lifecycle, item states, edit with before/after | 04 | NOT_IMPLEMENTED | Order tests |
 | R-10 | Multi-warehouse stock, atomic reserve/release, no overselling | 04 | NOT_IMPLEMENTED | Concurrency/stock tests |
 | R-11 | ZR official adapter; Yalidine/Ecotrack blocked adapters + mocks | 04 | BLOCKED (official docs) | Adapter contract/mock tests; real call BLOCKED |

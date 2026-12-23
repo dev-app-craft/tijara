@@ -4,7 +4,7 @@
 |---|---|---|---|
 | 00 | Repository Audit & Autopilot Bootstrap | PASS | `docs/audits/BASELINE_AUDIT.md`, gap matrix, kit validator |
 | 01 | Foundation & Tenant Safety | PASS | 8 API tests + `manage.py check`; `docs/audits/PHASE_01_FOUNDATION.md` |
-| 03 | Catalog & Checkout | PENDING | — |
+| 03 | Catalog & Checkout | PASS | 8 API tests + `manage.py check`; `docs/audits/PHASE_03_CATALOG_CHECKOUT.md` |
 | 04 | Orders, Inventory & Shipping | PENDING | — |
 | 05 | Returns, CRM & Finance | PENDING | — |
 | 06 | MCP, Webhooks & Marketing Tracking | PENDING | — |
