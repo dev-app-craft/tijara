@@ -1,0 +1,86 @@
+from django.db.models import Q
+from rest_framework import exceptions
+
+ROLE_PERMISSIONS = {
+    "owner": {"*"},
+    "manager": {
+        "store.read", "store.update", "staff.read", "staff.invite", "audit.read",
+        "catalog.read", "catalog.write", "orders.read", "orders.write", "orders.confirm",
+        "orders.edit", "orders.ship", "inventory.read", "inventory.write", "shipping.read",
+        "shipping.manage", "returns.read", "returns.write", "returns.inspect", "returns.approve",
+        "customers.read", "customers.write", "customers.merge", "reviews.moderate",
+        "finance.read", "settlements.read", "settlements.write", "reports.read",
+        "webhooks.read", "webhooks.write", "funnels.read", "funnels.write", "funnels.publish",
+        "marketing.read", "marketing.write", "subscription.read", "subscription.manage",
+    },
+    "order_staff": {
+        "store.read", "catalog.read", "orders.read", "orders.write", "orders.confirm",
+        "orders.edit", "orders.ship", "shipping.read", "returns.read", "returns.write",
+        "customers.read", "customers.write", "reports.read",
+    },
+    "inventory_staff": {
+        "store.read", "catalog.read", "catalog.write", "inventory.read", "inventory.write",
+        "orders.read", "returns.read", "returns.inspect", "shipping.read",
+    },
+    "finance": {
+        "store.read", "orders.read", "finance.read", "finance.manage", "settlements.read",
+        "settlements.write", "reports.read", "returns.read", "returns.approve",
+        "subscription.read", "subscription.manage",
+    },
+    "viewer": {
+        "store.read", "catalog.read", "orders.read", "inventory.read", "shipping.read",
+        "returns.read", "reports.read", "funnels.read", "webhooks.read", "marketing.read",
+        "subscription.read",
+    },
+}
+
+ROLE_CHOICES = [
+    ("owner", "Owner"),
+    ("manager", "Manager"),
+    ("order_staff", "Order staff"),
+    ("inventory_staff", "Inventory staff"),
+    ("finance", "Finance"),
+    ("viewer", "Viewer"),
+]
+
+
+def has_perm(role, perm):
+    perms = ROLE_PERMISSIONS.get(role, set())
+    return "*" in perms or perm in perms
+
+
+def get_membership(user, merchant, store=None):
+    from apps.accounts.models import Membership
+
+    qs = Membership.objects.filter(user=user, merchant=merchant, is_active=True)
+    if store is not None:
+        qs = qs.filter(Q(store=store) | Q(store__isnull=True))
+    return qs.order_by("-id").first()
+
+
+def get_store_access(request, store_id, perm=None):
+    from apps.accounts.models import Store
+
+    store = Store.objects.select_related("merchant").filter(pk=store_id, is_active=True).first()
+    if store is None:
+        raise exceptions.NotFound()
+    membership = get_membership(request.user, store.merchant, store)
+    if membership is None:
+        raise exceptions.NotFound()
+    if perm and not has_perm(membership.role, perm):
+        raise exceptions.PermissionDenied()
+    return store, membership
+
+
+def get_merchant_access(request, merchant_id, perm=None):
+    from apps.accounts.models import Merchant
+
+    merchant = Merchant.objects.filter(pk=merchant_id).first()
+    if merchant is None:
+        raise exceptions.NotFound()
+    membership = get_membership(request.user, merchant)
+    if membership is None:
+        raise exceptions.NotFound()
+    if perm and not has_perm(membership.role, perm):
+        raise exceptions.PermissionDenied()
+    return merchant, membership

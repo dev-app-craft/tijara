@@ -5,10 +5,10 @@ This matrix is updated after each phase; evidence means a command/test or a file
 
 | ID | Requirement | Phase | Baseline status | Target evidence |
 |---|---|---|---|---|
-| R-01 | Django 5.2 + DRF + PostgreSQL + Redis + Celery foundation | 01 | NOT_IMPLEMENTED | `manage.py check`, migrations, health endpoint |
-| R-02 | Tenant-scoped users, merchants, stores, memberships | 01 | NOT_IMPLEMENTED | API tests + cross-tenant denials |
-| R-03 | Server-side RBAC incl. separate finance permissions | 01/05 | NOT_IMPLEMENTED | Permission matrix tests |
-| R-04 | Audit log with actor/before/after/reason | 01 | NOT_IMPLEMENTED | Audit tests |
+| R-01 | Django 5.2 + DRF + PostgreSQL + Redis + Celery foundation | 01 | VERIFIED_COMPLETE | `manage.py check`, migrations, health endpoint; Phase 01 report |
+| R-02 | Tenant-scoped users, merchants, stores, memberships | 01 | VERIFIED_COMPLETE | 8 API tests incl. cross-tenant 404 denials |
+| R-03 | Server-side RBAC incl. separate finance permissions | 01/05 | VERIFIED_COMPLETE (phase 01); finance workflows phase 05 | Permission map + viewer denial test; finance endpoints in phase 05 |
+| R-04 | Audit log with actor/before/after/reason | 01 | VERIFIED_COMPLETE | Audit test on store update |
 | R-05 | Five product types, variants, options, media, bundles | 03 | NOT_IMPLEMENTED | Catalog API tests |
 | R-06 | Decimal pricing, discounts, tier prices, snapshots | 03 | NOT_IMPLEMENTED | Pricing tests |
 | R-07 | Digital private files + manual payment approval + signed limited downloads | 03 | NOT_IMPLEMENTED | Download lifecycle tests |

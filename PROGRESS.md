@@ -5,7 +5,7 @@ Execution order: `00 → 01 → 03 → 04 → 05 → 06 → 07 → 02 → 08 →
 | Phase | Status | Commit | Notes |
 |---|---|---|---|
 | 00 Repository Audit | PASS | pending | Baseline audit + gap matrix + gate table created |
-| 01 Foundation & Tenancy | PENDING | — | |
+| 01 Foundation & Tenancy | PASS | pending | 8 API tests passed; migrations; RBAC/audit |
 | 03 Catalog & Checkout | PENDING | — | |
 | 04 Orders, Inventory & Shipping | PENDING | — | |
 | 05 Returns, CRM & Finance | PENDING | — | |

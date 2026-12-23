@@ -3,7 +3,7 @@
 | Phase | Name | Status | Evidence |
 |---|---|---|---|
 | 00 | Repository Audit & Autopilot Bootstrap | PASS | `docs/audits/BASELINE_AUDIT.md`, gap matrix, kit validator |
-| 01 | Foundation & Tenant Safety | PENDING | — |
+| 01 | Foundation & Tenant Safety | PASS | 8 API tests + `manage.py check`; `docs/audits/PHASE_01_FOUNDATION.md` |
 | 03 | Catalog & Checkout | PENDING | — |
 | 04 | Orders, Inventory & Shipping | PENDING | — |
 | 05 | Returns, CRM & Finance | PENDING | — |
