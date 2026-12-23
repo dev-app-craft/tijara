@@ -49,7 +49,7 @@ export default function BlockRenderer({ blocks, tokens, selectedId, onSelect }: 
           <div
             key={id}
             onClick={(e) => { if (onSelect) { e.stopPropagation(); onSelect(id); } }}
-            className={`tj-block-enter ${onSelect ? "cursor-pointer transition ring-inset hover:ring-2 hover:ring-emerald-400" : ""} ${active ? "ring-2 ring-emerald-500" : ""}`}
+            className={`tj-block-enter ${onSelect ? "cursor-pointer transition ring-inset hover:ring-2 hover:ring-[color:var(--tj-accent)]" : ""} ${active ? "ring-2 ring-[color:var(--tj-accent)]" : ""}`}
           >
             {b.type === "hero" && (
               <section className={`${pad} text-center`} style={{ background: `linear-gradient(135deg, ${c.surface || "#F0FDFA"}, ${c.bg || "#fff"})` }}>

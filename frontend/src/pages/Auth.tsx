@@ -32,37 +32,37 @@ export default function AuthPage({ mode }: { mode: "login" | "register" }) {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-950 via-slate-900 to-emerald-950 p-4">
-      <div className="w-full max-w-md rounded-2xl bg-white p-8 shadow-2xl">
+      <div className="w-full max-w-md rounded-2xl bg-[color:var(--tj-card)] p-8 shadow-2xl">
         <div className="flex items-center gap-3 mb-6">
-          <div className="h-11 w-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center">
+          <div className="h-11 w-11 rounded-xl bg-[color:var(--tj-accent-strong)] text-[color:var(--tj-on-accent)] flex items-center justify-center">
             <Store size={22} />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-slate-900">Tijara DZ</h1>
-            <p className="text-sm text-slate-500">{mode === "login" ? "تسجيل الدخول إلى لوحة التاجر" : "إنشاء حساب تاجر جديد"}</p>
+            <h1 className="text-xl font-bold text-[color:var(--tj-text)]">Tijara DZ</h1>
+            <p className="text-sm text-[color:var(--tj-text-secondary)]">{mode === "login" ? "تسجيل الدخول إلى لوحة التاجر" : "إنشاء حساب تاجر جديد"}</p>
           </div>
         </div>
         <form onSubmit={submit} className="space-y-3">
           {mode === "register" && (
             <>
-              <input className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm" placeholder="الاسم الكامل" value={fullName} onChange={(e) => setFullName(e.target.value)} />
-              <input className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm" placeholder="اسم المتجر التجاري" value={merchantName} onChange={(e) => setMerchantName(e.target.value)} required />
-              <input className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm" placeholder="اسم المتجر الإلكتروني" value={storeName} onChange={(e) => setStoreName(e.target.value)} required />
+              <input className="w-full rounded-lg border border-[color:var(--tj-border)] px-3 py-2.5 text-sm" placeholder="الاسم الكامل" aria-label="الاسم الكامل" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+              <input className="w-full rounded-lg border border-[color:var(--tj-border)] px-3 py-2.5 text-sm" placeholder="اسم المتجر التجاري" aria-label="اسم المتجر التجاري" value={merchantName} onChange={(e) => setMerchantName(e.target.value)} required />
+              <input className="w-full rounded-lg border border-[color:var(--tj-border)] px-3 py-2.5 text-sm" placeholder="اسم المتجر الإلكتروني" aria-label="اسم المتجر الإلكتروني" value={storeName} onChange={(e) => setStoreName(e.target.value)} required />
             </>
           )}
-          <input type="email" className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm" placeholder="البريد الإلكتروني" value={email} onChange={(e) => setEmail(e.target.value)} required />
-          <input type="password" className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm" placeholder="كلمة المرور" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} />
+          <input type="email" className="w-full rounded-lg border border-[color:var(--tj-border)] px-3 py-2.5 text-sm" placeholder="البريد الإلكتروني" aria-label="البريد الإلكتروني" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <input type="password" className="w-full rounded-lg border border-[color:var(--tj-border)] px-3 py-2.5 text-sm" placeholder="كلمة المرور" aria-label="كلمة المرور" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={8} />
           {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-          <button disabled={busy} className="w-full rounded-lg bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-60 flex items-center justify-center gap-2">
+          <button disabled={busy} className="tj-tap w-full rounded-xl bg-[color:var(--tj-accent-strong)] px-4 py-3 text-sm font-semibold text-white hover:brightness-110 disabled:opacity-60 flex items-center justify-center gap-2">
             {mode === "login" ? <LogIn size={16} /> : <UserPlus size={16} />}
             {busy ? "جارٍ الانتظار…" : mode === "login" ? "دخول" : "إنشاء الحساب"}
           </button>
         </form>
-        <p className="mt-4 text-center text-sm text-slate-500">
+        <p className="mt-4 text-center text-sm text-[color:var(--tj-text-secondary)]">
           {mode === "login" ? (
-            <>ليس لديك حساب؟ <Link to="/register" className="text-emerald-700 font-medium">سجّل الآن</Link></>
+            <>ليس لديك حساب؟ <Link to="/register" className="text-[color:var(--tj-accent-strong)] font-medium">سجّل الآن</Link></>
           ) : (
-            <>لديك حساب؟ <Link to="/login" className="text-emerald-700 font-medium">تسجيل الدخول</Link></>
+            <>لديك حساب؟ <Link to="/login" className="text-[color:var(--tj-accent-strong)] font-medium">تسجيل الدخول</Link></>
           )}
         </p>
       </div>

@@ -8,7 +8,7 @@ import PageView from "./pages/PageView";
 
 function Protected({ children }: { children: JSX.Element }) {
   const { user, loading } = useAuth();
-  if (loading) return <div className="p-8 text-slate-500">جارٍ التحميل…</div>;
+  if (loading) return <div className="p-8 text-[color:var(--tj-text-secondary)]">جارٍ التحميل…</div>;
   if (!user) return <Navigate to="/login" replace />;
   return children;
 }

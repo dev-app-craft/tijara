@@ -28,8 +28,8 @@ export default function PageView() {
       .catch((e) => setError(errorMessage(e)));
   }, [slug, pageSlug]);
 
-  if (error) return <div className="min-h-screen flex items-center justify-center p-6 text-slate-500">{error}</div>;
-  if (!data) return <div className="min-h-screen flex items-center justify-center p-6 text-slate-500">جارٍ التحميل…</div>;
+  if (error) return <div className="min-h-screen flex items-center justify-center p-6 text-[color:var(--tj-text-secondary)]">{error}</div>;
+  if (!data) return <div className="min-h-screen flex items-center justify-center p-6 text-[color:var(--tj-text-secondary)]">جارٍ التحميل…</div>;
 
   return (
     <div className="min-h-screen" style={{ background: data.tokens?.colors?.bg || "#fff" }}>
