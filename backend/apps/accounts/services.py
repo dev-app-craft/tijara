@@ -1,8 +1,10 @@
 import re
 
 from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.utils.text import slugify
+from rest_framework.exceptions import ValidationError as DRFValidationError
 
 from apps.accounts.models import AuditLog, Membership, Merchant, Store, User
 
@@ -46,7 +48,10 @@ def log_audit(request, store, action, obj=None, before=None, after=None, reason=
 @transaction.atomic
 def register_merchant(*, email, password, full_name, merchant_name, store_name):
     email = email.strip().lower()
-    validate_password(password)
+    try:
+        validate_password(password)
+    except DjangoValidationError as exc:
+        raise DRFValidationError({"password": list(exc.messages)})
     user = User.objects.create_user(email=email, password=password, full_name=full_name)
     merchant = Merchant.objects.create(
         name=merchant_name.strip(), slug=unique_slug(Merchant, merchant_name, 80), owner=user

@@ -38,6 +38,21 @@ class FoundationTests(APITestCase):
         self.assertEqual(self.client.post("/api/v1/auth/logout", **auth(token)).status_code, 204)
         self.assertEqual(self.client.get("/api/v1/auth/me", **auth(token)).status_code, 401)
 
+    def test_weak_password_returns_400_not_500(self):
+        for weak in ("password123", "12345678", "aaaaaaaa"):
+            r = self.client.post(
+                "/api/v1/auth/register",
+                {
+                    "email": f"{weak}@example.com", "password": weak, "full_name": "Weak",
+                    "merchant_name": "Weak Merchant", "store_name": "Weak Store",
+                },
+                format="json",
+            )
+            self.assertEqual(r.status_code, 400, (weak, r.data))
+            self.assertEqual(r.data["error"]["code"], "validation_error")
+            self.assertIn("password", r.data["error"]["details"])
+        self.assertEqual(User.objects.count(), 0)
+
     def test_login_failure_uses_error_shape(self):
         r = self.client.post("/api/v1/auth/login", {"email": "none@example.com", "password": "wrong-pass"}, format="json")
         self.assertEqual(r.status_code, 401)
