@@ -129,3 +129,12 @@
 2. Yalidine: تزويدنا بالتوثيق الرسمي/حساب المطوّر أو تأكيد Base URL الصحيح.
 3. Ecotrack: توثيق رسمي وحالة دعم الولايات 59–69.
 4. هل لديك حسابات تجار/مفاتيح API لهذه الشركات لاختبار endpoints حقيقية؟ الفحص الحالي لم يجرِ أي طلب مصادق عليه.
+
+---
+
+## 6. قرار التنفيذ للمرحلة 04
+
+- **ZR Express**: يُعتمد العقد الرسمي الجديد فقط (`https://api.zrexpress.app/api/v1` مع `X-Tenant` و`X-Api-Key`) — `VERIFIED_OFFICIAL`. عقد Procolis القديم مرفوض ولا يُستخدم.
+- **Yalidine** و**Ecotrack**: حالتاهما `BLOCKED_NEEDS_OFFICIAL_DOCS`؛ Adapters ترفع خطأ 424 (`shipping_provider_blocked`) دون أي طلب شبكة، ولا تُخترع endpoints أو حقول.
+- **Mock**: `mock` بحالة `TEST_ONLY_MOCK`، للاختبار المحلي فقط (إنشاء شحنة، إلغاء، webhook موقّع بـ HMAC-SHA256 عبر `X-Tijara-Signature: sha256=...`).
+- إلغاء الشحنة وتحديثها بالـ webhook غير معرّفَين في عقد ZR الرسمي المتوفر، لذلك يرفعان `AdapterNotSupported` (424) بدلاً من اختراع مسارات. هذا يحتاج تأكيداً من التوثيق الرسمي.

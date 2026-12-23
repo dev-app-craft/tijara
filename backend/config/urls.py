@@ -22,6 +22,7 @@ urlpatterns = [
     path("api/v1/stores/", include(store_patterns)),
     path("api/v1/storefront/", include(public_patterns)),
     path("api/v1/downloads/<str:token>", __import__("apps.orders.views", fromlist=["DownloadView"]).DownloadView.as_view()),
+    path("api/v1/shipping/webhooks/<str:provider>", __import__("apps.orders.views", fromlist=["ShippingWebhookView"]).ShippingWebhookView.as_view()),
 ]
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

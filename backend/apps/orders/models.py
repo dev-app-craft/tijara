@@ -40,6 +40,31 @@ class StockLevel(models.Model):
         return self.quantity - self.reserved
 
 
+class StockReservation(models.Model):
+    order_item = models.ForeignKey("OrderItem", on_delete=models.CASCADE, related_name="reservations")
+    warehouse = models.ForeignKey(Warehouse, on_delete=models.CASCADE, related_name="reservations")
+    variant = models.ForeignKey("catalog.ProductVariant", on_delete=models.CASCADE, related_name="reservations")
+    quantity = models.PositiveIntegerField()
+    status = models.CharField(max_length=12, choices=[("active", "Active"), ("issued", "Issued"), ("released", "Released")], default="active")
+    created_at = models.DateTimeField(auto_now_add=True)
+    released_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["order_item", "status"])]
+
+
+class OrderEditLog(models.Model):
+    order = models.ForeignKey("Order", on_delete=models.CASCADE, related_name="edit_logs")
+    actor = models.ForeignKey("accounts.User", null=True, blank=True, on_delete=models.SET_NULL)
+    before = models.JSONField(default=dict)
+    after = models.JSONField(default=dict)
+    reason = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["id"]
+
+
 class StockMovement(models.Model):
     KINDS = [
         ("reserve", "Reserve"), ("release", "Release"), ("issue", "Issue"), ("return", "Return"),

@@ -13,11 +13,11 @@ This matrix is updated after each phase; evidence means a command/test or a file
 | R-06 | Decimal pricing, discounts, tier prices, snapshots | 03 | VERIFIED_COMPLETE | Tier/option/discount/coupon pricing test; snapshots created |
 | R-07 | Digital private files + manual payment approval + signed limited downloads | 03 | VERIFIED_COMPLETE | Approve/reject/reissue/expiry/limit tests; raw token not stored |
 | R-08 | Cart/checkout COD, no mixed digital/physical cart | 03 | VERIFIED_COMPLETE | Checkout + mixed cart + coupon limit tests |
-| R-09 | Order lifecycle, item states, edit with before/after | 04 | NOT_IMPLEMENTED | Order tests |
-| R-10 | Multi-warehouse stock, atomic reserve/release, no overselling | 04 | NOT_IMPLEMENTED | Concurrency/stock tests |
-| R-11 | ZR official adapter; Yalidine/Ecotrack blocked adapters + mocks | 04 | BLOCKED (official docs) | Adapter contract/mock tests; real call BLOCKED |
-| R-12 | One order = one shipment, single pickup warehouse, cancel-before-replace | 04 | NOT_IMPLEMENTED | Shipment tests |
-| R-13 | Shipping webhooks: signature, dedup, replay/out-of-order | 04 | NOT_IMPLEMENTED | Webhook tests |
+| R-09 | Order lifecycle, item states, edit with before/after | 04 | PASS | `apps/orders/tests.py` confirm/ship/cancel/edit tests; OrderEditLog |
+| R-10 | Multi-warehouse stock, atomic reserve/release, no overselling | 04 | PASS | `inventory.py` row locks; confirm/assembly/oversell tests |
+| R-11 | ZR official adapter; Yalidine/Ecotrack blocked adapters + mocks | 04 | PASS (adapters) / BLOCKED (live calls) | ZR official contract implemented, Yalidine/Ecotrack raise AdapterBlockedOfficial, mock adapter test-only; no live network call |
+| R-12 | One order = one shipment, single pickup warehouse, cancel-before-replace | 04 | PASS | active-shipment uniqueness, cancel-before-replacement edit test |
+| R-13 | Shipping webhooks: signature, dedup, replay/out-of-order | 04 | PASS (mock) | signature, duplicate, stale, terminal tests; ZR webhook contract not documented → BLOCKED |
 | R-14 | Returns inspection before restock, exchange, offline refund record | 05 | NOT_IMPLEMENTED | Return tests |
 | R-15 | Reviews after delivery, approval, atomic coupon reward | 05 | NOT_IMPLEMENTED | Review/coupon tests |
 | R-16 | CRM dedup/merge, COD settlement, costs, expenses, KPIs | 05 | NOT_IMPLEMENTED | Finance tests |

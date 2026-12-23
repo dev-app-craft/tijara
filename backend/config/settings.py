@@ -25,6 +25,7 @@ INSTALLED_APPS = [
     "apps.geo",
     "apps.catalog",
     "apps.orders",
+    "apps.shipping",
 ]
 
 MIDDLEWARE = [
