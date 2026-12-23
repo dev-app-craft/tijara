@@ -32,6 +32,7 @@ INSTALLED_APPS = [
     "apps.webhooks",
     "apps.mcp",
     "apps.marketing",
+    "apps.owner",
 ]
 
 MIDDLEWARE = [
@@ -42,6 +43,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "common.middleware.RequestIDMiddleware",
+    "common.middleware.SubscriptionGateMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]

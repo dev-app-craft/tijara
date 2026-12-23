@@ -39,7 +39,7 @@ def api_exception_handler(exc, context):
         if response.status_code == status.HTTP_401_UNAUTHORIZED:
             code = "authentication_failed"
             message = "Authentication credentials were not provided or are invalid."
-        if response.status_code == status.HTTP_403_FORBIDDEN:
+        if response.status_code == status.HTTP_403_FORBIDDEN and code in ("permission_denied", "forbidden", "error"):
             code = "permission_denied"
             message = "You do not have permission to perform this action."
         response.data = None

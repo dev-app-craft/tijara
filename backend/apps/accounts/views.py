@@ -49,6 +49,16 @@ class LoginView(APIView):
         s.is_valid(raise_exception=True)
         user = authenticate(request, email=s.validated_data["email"].lower(), password=s.validated_data["password"])
         if user is None or not user.is_active:
+            try:
+                from apps.owner.services import log_security_event
+                from apps.accounts.models import User as _User
+                log_security_event(
+                    "login_failed", "warning",
+                    user=_User.objects.filter(email=s.validated_data["email"].lower()).first(),
+                    request=request, metadata={"surface": "api", "email": s.validated_data["email"].lower()[:120]},
+                )
+            except Exception:  # pragma: no cover
+                pass
             return error_response("authentication_failed", "Invalid email or password.", 401)
         token, _ = Token.objects.get_or_create(user=user)
         return Response({"token": token.key, "user": UserSerializer(user).data})
@@ -137,6 +147,8 @@ class StoreMembersView(APIView):
             return error_response("validation_error", "User must register before being added.", 400, {"email": ["No registered user with this email."]})
         if Membership.objects.filter(merchant=store.merchant, user=user).exists():
             return error_response("conflict", "User is already a member.", 409)
+        from apps.owner.services import enforce_limit
+        enforce_limit(store.merchant, "staff", Membership.objects.filter(merchant=store.merchant, is_active=True).exclude(role="owner").count())
         with transaction.atomic():
             m = Membership.objects.create(merchant=store.merchant, user=user, role=role, is_active=True)
             log_audit(request, store, "member.added", m, after={"email": user.email, "role": role})

@@ -328,7 +328,16 @@ def _authenticate_webhook(provider, raw_body, headers):
 
 @transaction.atomic
 def process_shipping_webhook(provider, raw_body, headers, request=None):
-    payload = _authenticate_webhook(provider, raw_body, headers)
+    try:
+        payload = _authenticate_webhook(provider, raw_body, headers)
+    except exceptions.APIException as exc:
+        if getattr(exc, "status_code", 500) in (401, 403):
+            try:
+                from apps.owner.services import log_security_event
+                log_security_event("webhook_abuse", "warning", request=request, metadata={"provider": provider, "reason": getattr(exc, "default_code", "denied")})
+            except Exception:  # pragma: no cover
+                pass
+        raise
     event_id = str(payload["event_id"])[:160]
     tracking = str(payload["tracking_number"])
     status = str(payload["status"]).strip().lower()

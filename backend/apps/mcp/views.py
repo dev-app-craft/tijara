@@ -35,6 +35,11 @@ class McpRpcView(APIView):
             conn = mcp_services.authenticate(raw_token)
         except mcp_services.McpError as exc:
             mcp_services.audit(None, "", False, "unauthorized", ip=request.META.get("REMOTE_ADDR", ""))
+            try:
+                from apps.owner.services import log_security_event
+                log_security_event("mcp_unauthorized", "warning", request=request, metadata={"code": exc.code})
+            except Exception:  # pragma: no cover
+                pass
             return Response(_rpc_error(req_id, exc.code, exc.message), status=exc.http_status)
         conn.last_used_at = timezone.now()
         conn.save(update_fields=["last_used_at"])
@@ -89,6 +94,8 @@ class McpConnectionListCreateView(APIView):
 
     def post(self, request, store_id):
         store, _ = get_store_access(request, store_id, "mcp.write")
+        from apps.owner.services import enforce_feature
+        enforce_feature(store.merchant, "mcp_enabled")
         data = request.data if isinstance(request.data, dict) else {}
         unknown = set(data.keys()) - {"name", "level", "scopes", "rate_limit_per_minute"}
         if unknown:

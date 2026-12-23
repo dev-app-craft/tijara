@@ -100,6 +100,8 @@ class ProductListCreateView(StoreScopedMixin, APIView):
 
     def post(self, request, store_id):
         store, _ = self.access(request, "catalog.write")
+        from apps.owner.services import enforce_limit
+        enforce_limit(store.merchant, "products", Product.objects.filter(store__merchant=store.merchant).count())
         s = ProductSerializer(data=request.data, context={"request": request, "store": store})
         s.is_valid(raise_exception=True)
         try:

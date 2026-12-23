@@ -66,10 +66,22 @@ def get_store_access(request, store_id, perm=None):
         raise exceptions.NotFound()
     membership = get_membership(request.user, store.merchant, store)
     if membership is None:
+        _log_security("cross_tenant", "warning", merchant=store.merchant, user=getattr(request, "user", None), request=request, metadata={"store": store.id, "path": getattr(request, "path", "")})
         raise exceptions.NotFound()
     if perm and not has_perm(membership.role, perm):
+        _log_security("privilege_escalation", "warning", merchant=store.merchant, user=getattr(request, "user", None), request=request, metadata={"store": store.id, "role": membership.role, "perm": perm, "path": getattr(request, "path", "")})
         raise exceptions.PermissionDenied()
     return store, membership
+
+
+def _log_security(event_type, severity, merchant=None, user=None, request=None, metadata=None):
+    try:
+        from apps.owner.services import log_security_event
+        if user is not None and not getattr(user, "is_authenticated", False):
+            user = None
+        log_security_event(event_type, severity, merchant=merchant, user=user, request=request, metadata=metadata)
+    except Exception:  # pragma: no cover - security logging must never break a request
+        pass
 
 
 def get_merchant_access(request, merchant_id, perm=None):
@@ -80,7 +92,9 @@ def get_merchant_access(request, merchant_id, perm=None):
         raise exceptions.NotFound()
     membership = get_membership(request.user, merchant)
     if membership is None:
+        _log_security("cross_tenant", "warning", merchant=merchant, user=getattr(request, "user", None), request=request, metadata={"merchant": merchant.id, "path": getattr(request, "path", "")})
         raise exceptions.NotFound()
     if perm and not has_perm(membership.role, perm):
+        _log_security("privilege_escalation", "warning", merchant=merchant, user=getattr(request, "user", None), request=request, metadata={"merchant": merchant.id, "role": membership.role, "perm": perm, "path": getattr(request, "path", "")})
         raise exceptions.PermissionDenied()
     return merchant, membership

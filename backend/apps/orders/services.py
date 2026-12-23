@@ -26,6 +26,9 @@ def checkout(store, cart_token, data, request=None):
         raise exceptions.NotFound("Cart not found.")
     if cart.status != "active":
         raise PricingError("Cart has already been converted to an order.")
+    from apps.owner.services import enforce_limit
+    month_start = timezone.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    enforce_limit(store.merchant, "orders_monthly", Order.objects.filter(store__merchant=store.merchant, created_at__gte=month_start).count())
     items = list(cart.items.select_related("product", "variant"))
     if not items:
         raise PricingError("Cart is empty.")

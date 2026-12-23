@@ -10,6 +10,7 @@ from apps.crm import urls as crm_urls
 from apps.finance import urls as finance_urls
 from apps.marketing import urls as marketing_urls
 from apps.mcp import urls as mcp_urls
+from apps.owner import urls as owner_urls
 from apps.orders import urls_store as orders_store_urls
 from apps.returns import urls as returns_urls
 from apps.webhooks import urls as webhooks_urls
@@ -29,6 +30,8 @@ urlpatterns = [
     path("api/schema/", SpectacularAPIView.as_view(), name="schema"),
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="docs"),
     path("api/v1/", include("apps.accounts.urls")),
+    path("api/v1/billing/", include(owner_urls.billing_urlpatterns)),
+    path("api/owner/v1/", include(owner_urls.owner_urlpatterns)),
     path("api/v1/stores/", include(store_patterns)),
     path("api/v1/storefront/", include(public_patterns)),
     path("api/v1/downloads/<str:token>", __import__("apps.orders.views", fromlist=["DownloadView"]).DownloadView.as_view()),
