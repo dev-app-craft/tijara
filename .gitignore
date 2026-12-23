@@ -12,3 +12,5 @@ backend/media/
 .env.*
 !.env.example
 .DS_Store
+
+backend/test_media/
