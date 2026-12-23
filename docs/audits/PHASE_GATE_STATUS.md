@@ -9,6 +9,7 @@
 | 05 | Returns, CRM & Finance | PASS | `apps.finance` tests 6/6 (suite 30/30) + `manage.py check`; `docs/audits/PHASE_05_RETURNS_CRM_FINANCE.md` |
 | 06 | MCP, Webhooks & Marketing Tracking | PASS | `apps.webhooks` 3/3, `apps.mcp` 4/4, `apps.marketing` 3/3 (suite 40/40) + `manage.py check`; outbound transport mocked in tests |
 | 07 | Owner Security, Subscriptions & CCP Billing | PASS | `apps.owner` 6/6 (suite 46/46) + `manage.py check`; no pending migrations |
+| 02 | Storefront & Funnel Studio | PASS | apps.storefront 8/8 (suite 54/54) + manage.py check; frontend tsc -b and vite build pass |
 | 07 | Security, Owner & Subscriptions | PENDING | — |
 | 02 | Storefront & Funnel Studio | PENDING | — |
 | 08 | Design & Motion Polish | PENDING | — |

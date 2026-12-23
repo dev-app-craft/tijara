@@ -36,3 +36,4 @@ This matrix is updated after each phase; evidence means a command/test or a file
 | R-29 | Geo 69/1,541 dataset | setup | VERIFIED_COMPLETE | `data/geo/README.md` |
 | R-21 | Owner panel, MFA/TOTP, owner RBAC, security events/incidents, session revocation | 07 | PASS | `apps/owner/tests.py` auth+MFA, RBAC, incident/events, revoke sessions |
 | R-22 | Subscriptions, plans/entitlements, CCP manual review, activation codes, expired read-only gate | 07 | PASS | `apps/owner/tests.py` payment cycle/codes, plan limits, expired gate |
+| R-23 | Storefront templates, funnel page builder (draft/version/publish/approval/rollback), sanitized HTML/CSS, custom domains | 02 | PASS | apps.storefront tests 8/8; frontend Funnel Studio build passes |

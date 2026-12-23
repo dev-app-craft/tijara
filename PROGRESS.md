@@ -31,3 +31,5 @@ Execution order: `00 → 01 → 03 → 04 → 05 → 06 → 07 → 02 → 08 →
 - Yalidine and Ecotrack: adapters and mocks only until official docs/accounts are supplied; real calls `BLOCKED`.
 - `lucide-react` is the only icon library; no emoji/icon fonts.
 - No `sudo`; PostgreSQL and Redis stay running.
+
+| 02 Storefront & Funnel Studio | PASS | see git log | 54 API tests total (8 new); 5 templates, page builder with draft/version/publish/approval/rollback, HTML/CSS sanitizer, custom domains, React Funnel Studio + public storefront |
