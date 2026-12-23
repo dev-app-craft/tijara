@@ -130,6 +130,10 @@ def create_shipment(store, order_id, provider, actor=None, request=None):
         before={"status": before_status, "shipment": None},
         after={"status": "shipment_created", "provider": provider, "tracking_number": shipment.tracking_number},
     )
+    from apps.webhooks.services import emit_event
+
+    emit_event(store, "shipment.created", "shipment", shipment.id, {"order_id": order.id, "tracking_number": shipment.tracking_number, "provider": provider})
+    emit_event(store, "order.shipment_created", "order", order.id, {"order_id": order.id, "status": "shipment_created"})
     return shipment
 
 
@@ -153,6 +157,9 @@ def cancel_order(store, order_id, actor=None, reason="", request=None):
     order.items.exclude(status="cancelled").update(status="cancelled")
     _history(order, before, "cancelled", actor, str(reason or "Order cancelled")[:500])
     log_audit(request, store, "order.cancelled", order, before={"status": before}, after={"status": "cancelled"}, reason=str(reason or "")[:500])
+    from apps.webhooks.services import emit_event
+
+    emit_event(store, "order.cancelled", "order", order.id, {"order_id": order.id, "status": "cancelled"})
     return order
 
 
@@ -281,6 +288,9 @@ def edit_order(store, order_id, data, actor=None, reason="", request=None):
     }
     OrderEditLog.objects.create(order=order, actor=actor, before=before, after=after, reason=reason[:1000])
     log_audit(request, store, "order.edited", order, before=before, after=after, reason=reason[:500])
+    from apps.webhooks.services import emit_event
+
+    emit_event(store, "order.updated", "order", order.id, {"order_id": order.id, "status": order.status, "total": str(order.total)})
     return order
 
 
@@ -369,4 +379,11 @@ def process_shipping_webhook(provider, raw_body, headers, request=None):
         before={"shipment_status": shipment.status, "order_status": before_order},
         after={"shipment_status": mapping["shipment"], "order_status": order.status, "event_id": event_id},
     )
+    from apps.webhooks.services import emit_event
+
+    emit_event(order.store, f"order.{order.status}", "order", order.id, {"order_id": order.id, "status": order.status, "tracking_number": shipment.tracking_number})
+    if status == "delivered":
+        from apps.marketing.services import record_order_purchase
+
+        record_order_purchase(order)
     return {"status": "applied", "applied": True, "event_id": event.id, "order_status": order.status}

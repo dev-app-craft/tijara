@@ -136,6 +136,9 @@ def checkout(store, cart_token, data, request=None):
     cart.status = "converted"
     cart.save(update_fields=["status", "updated_at"])
     log_audit(request, store, "order.created", order, after={"number": order.number, "total": str(order.total), "execution_type": execution_type})
+    from apps.webhooks.services import emit_event
+
+    emit_event(store, "order.created", "order", order.id, {"order_id": order.id, "number": order.number, "status": order.status, "total": str(order.total), "execution_type": execution_type})
     return order
 
 
@@ -174,6 +177,9 @@ def approve_digital_payment(order, actor=None, request=None, reissue=False):
         request, order.store, "order.payment_approved", order,
         after={"payment_status": "approved", "reissue": reissue, "token_prefix": token.token_prefix},
     )
+    from apps.marketing.services import record_order_purchase
+
+    record_order_purchase(order)
     return raw, token
 
 

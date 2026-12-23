@@ -22,9 +22,9 @@ This matrix is updated after each phase; evidence means a command/test or a file
 | R-15 | Reviews after delivery, approval, atomic coupon reward | 05 | PASS | delivered-only eligibility, single review, approval coupon `max_uses=1` |
 | R-16 | CRM dedup/merge, COD settlement, costs, expenses, KPIs | 05 | PASS | customer dedup/merge, settlement discrepancy/reconcile, KPI math with estimated flag |
 | R-17 | Printable PDF documents (monthly, return, exchange) | 05 | PASS | `%PDF` response check; Latin/numeric layout (Arabic shaping not in PDF yet) |
-| R-18 | Merchant webhooks via outbox, signing, retries, DLQ | 06 | NOT_IMPLEMENTED | Webhook delivery tests |
-| R-19 | MCP levels, scopes, approvals, rate limits, audit, revocation | 06 | NOT_IMPLEMENTED | MCP tests |
-| R-20 | Ad tracking GA4/GTM/Meta/TikTok config, dedup, consent, PII | 06 | NOT_IMPLEMENTED | Tracking tests |
+| R-18 | Merchant webhooks via outbox, signing, retries, DLQ | 06 | PASS | `apps/webhooks/tests.py` signature, filtering, backoff/dead-letter, manual retry |
+| R-19 | MCP levels, scopes, approvals, rate limits, audit, revocation | 06 | PASS | `apps/mcp/tests.py` read-only, approval match/single-use, rate limit, revoke, audit |
+| R-20 | Ad tracking GA4/GTM/Meta/TikTok config, dedup, consent, PII | 06 | PASS | `apps/marketing/tests.py` masking, public config, consent, PII scrub, dedup, Purchase gating, server send |
 | R-21 | Owner panel, MFA, owner RBAC, security events/incidents | 07 | NOT_IMPLEMENTED | Owner/security tests |
 | R-22 | Subscriptions, entitlements, CCP manual review + activation codes | 07 | NOT_IMPLEMENTED | Billing tests |
 | R-23 | Storefront, 5 templates, Funnel Studio drafts/versions/publish | 02 | NOT_IMPLEMENTED | Storefront/studio tests + UI |

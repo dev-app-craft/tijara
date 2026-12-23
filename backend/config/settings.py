@@ -29,6 +29,9 @@ INSTALLED_APPS = [
     "apps.returns",
     "apps.crm",
     "apps.finance",
+    "apps.webhooks",
+    "apps.mcp",
+    "apps.marketing",
 ]
 
 MIDDLEWARE = [
@@ -146,4 +149,11 @@ LOGGING = {
     },
     "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "json", "filters": ["request_id"]}},
     "root": {"handlers": ["console"], "level": os.environ.get("LOG_LEVEL", "INFO")},
+}
+
+
+CELERY_BEAT_SCHEDULE = {
+    "process-outbox": {"task": "webhooks.process_pending_outbox", "schedule": 60.0},
+    "dispatch-webhook-deliveries": {"task": "webhooks.dispatch_due_deliveries", "schedule": 60.0},
+    "dispatch-marketing-events": {"task": "marketing.dispatch_pending", "schedule": 60.0},
 }

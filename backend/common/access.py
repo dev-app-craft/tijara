@@ -11,7 +11,7 @@ ROLE_PERMISSIONS = {
         "customers.read", "customers.write", "customers.merge", "reviews.read", "reviews.moderate",
         "finance.read", "settlements.read", "settlements.write", "reports.read",
         "webhooks.read", "webhooks.write", "funnels.read", "funnels.write", "funnels.publish",
-        "marketing.read", "marketing.write", "subscription.read", "subscription.manage",
+        "marketing.read", "marketing.write", "subscription.read", "subscription.manage", "mcp.read", "mcp.write", "mcp.approve",
     },
     "order_staff": {
         "store.read", "catalog.read", "orders.read", "orders.write", "orders.confirm",

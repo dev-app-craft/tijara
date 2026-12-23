@@ -8,15 +8,19 @@ from apps.catalog import urls as catalog_urls
 from apps.orders import urls_public as orders_public_urls
 from apps.crm import urls as crm_urls
 from apps.finance import urls as finance_urls
+from apps.marketing import urls as marketing_urls
+from apps.mcp import urls as mcp_urls
 from apps.orders import urls_store as orders_store_urls
 from apps.returns import urls as returns_urls
+from apps.webhooks import urls as webhooks_urls
 from common.views import healthz, readyz
 
 store_patterns = (
     catalog_urls.urlpatterns + orders_store_urls.urlpatterns
     + returns_urls.urlpatterns + crm_urls.urlpatterns + finance_urls.urlpatterns
+    + webhooks_urls.urlpatterns + mcp_urls.urlpatterns + marketing_urls.urlpatterns
 )
-public_patterns = catalog_urls.public_urlpatterns + orders_public_urls.urlpatterns
+public_patterns = catalog_urls.public_urlpatterns + orders_public_urls.urlpatterns + marketing_urls.public_urlpatterns
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -28,6 +32,7 @@ urlpatterns = [
     path("api/v1/stores/", include(store_patterns)),
     path("api/v1/storefront/", include(public_patterns)),
     path("api/v1/downloads/<str:token>", __import__("apps.orders.views", fromlist=["DownloadView"]).DownloadView.as_view()),
+    path("api/mcp/", __import__("apps.mcp.views", fromlist=["McpRpcView"]).McpRpcView.as_view()),
     path("api/v1/shipping/webhooks/<str:provider>", __import__("apps.orders.views", fromlist=["ShippingWebhookView"]).ShippingWebhookView.as_view()),
 ]
 if settings.DEBUG:

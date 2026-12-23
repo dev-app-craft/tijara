@@ -8,8 +8,8 @@ Execution order: `00 → 01 → 03 → 04 → 05 → 06 → 07 → 02 → 08 →
 | 01 Foundation & Tenancy | PASS | b7a4adc | 8 API tests passed; migrations; RBAC/audit |
 | 03 Catalog & Checkout | PASS | 94027ec | 8 tests; server pricing, cart/COD checkout, digital downloads |
 | 04 Orders, Inventory & Shipping | PASS | e1c0c18 | 24 API tests total (8 new); stock reserve/assemble/issue/release, mock shipping, ZR official adapter, Yalidine/Ecotrack blocked, webhooks |
-| 05 Returns, CRM & Finance | PASS | pending | 30 API tests total (6 new); returns inspect/restock, exchange, refunds, reviews+coupon, CRM dedup/merge, COD settlements, KPIs (estimated), PDF docs |
-| 06 MCP, Webhooks & Tracking | PENDING | — | |
+| 05 Returns, CRM & Finance | PASS | see git log | 30 API tests total (6 new); returns inspect/restock, exchange, refunds, reviews+coupon, CRM dedup/merge, COD settlements, KPIs (estimated), PDF docs |
+| 06 MCP, Webhooks & Tracking | PASS | pending | 40 API tests total (10 new); signed merchant webhooks + retries/DLQ, MCP JSON-RPC with approvals/rate limits/audit, marketing tracking with consent/PII/dedup |
 | 07 Security, Owner & Subscriptions | PENDING | — | |
 | 02 Storefront & Funnel Studio | PENDING | — | |
 | 08 Design & Motion Polish | PENDING | — | |
