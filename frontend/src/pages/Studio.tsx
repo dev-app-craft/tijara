@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import {
-  ArrowDown, ArrowUp, Check, ChevronRight, Eye, Globe, History, LayoutTemplate, Palette, Plus, Rocket,
+  ArrowDown, ArrowUp, Check, Eye, Globe, History, LayoutTemplate, Palette, Plus, Rocket,
   Save, Trash2, Undo2, X, Upload,
 } from "lucide-react";
 import { api, errorMessage } from "../lib/api";
 import BlockRenderer, { BLOCK_TYPES, type Block, type Tokens } from "../components/BlockRenderer";
-import ThemeToggle from "../components/ThemeToggle";
 
 type Template = { code: string; name: string; name_ar: string; description: string; tokens: Tokens };
 type Page = {
@@ -256,23 +255,20 @@ export default function Studio() {
   if (!design) return <div className="p-8 text-[color:var(--tj-text-secondary)]">{error || "جارٍ التحميل…"}</div>;
 
   return (
-    <div className="min-h-screen flex flex-col">
-      <header className="bg-[color:var(--tj-card)] border-b border-[color:var(--tj-border)] sticky top-0 z-20">
-        <div className="max-w-7xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2 min-w-0">
-            <Link to="/app" className="text-[color:var(--tj-text-secondary)] hover:text-[color:var(--tj-text)] shrink-0"><ChevronRight size={18} className="rotate-180" /></Link>
-            <LayoutTemplate className="text-[color:var(--tj-accent-strong)] shrink-0" size={20} />
-            <span className="font-bold text-[color:var(--tj-text)] truncate">Funnel Studio</span>
-          </div>
-          <div className="flex items-center gap-2"><ThemeToggle /><nav className="flex gap-1" aria-label="أقسام الاستوديو">
-            {TABS.map((t) => (
-              <button key={t.key} onClick={() => setTab(t.key)} className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm ${tab === t.key ? "bg-[color:var(--tj-accent-strong)] text-[color:var(--tj-on-accent)]" : "text-[color:var(--tj-text-secondary)] hover:bg-black/5"}`}>
-                <t.icon size={15} /> <span className="hidden sm:inline">{t.label}</span>
-              </button>
-            ))}
-          </nav></div>
+    <div className="flex flex-col">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <LayoutTemplate className="text-[color:var(--tj-accent-strong)] shrink-0" size={22} />
+          <h1 className="text-xl font-extrabold tracking-tight text-[color:var(--tj-text)] truncate">Funnel Studio</h1>
         </div>
-      </header>
+        <nav className="flex gap-1 overflow-x-auto" aria-label="أقسام الاستوديو">
+          {TABS.map((t) => (
+            <button key={t.key} onClick={() => setTab(t.key)} className={`flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold ${tab === t.key ? "bg-[color:var(--tj-accent)] text-[color:var(--tj-on-accent)]" : "text-[color:var(--tj-text-secondary)] hover:bg-black/5"}`}>
+              <t.icon size={15} /> <span className="hidden sm:inline">{t.label}</span>
+            </button>
+          ))}
+        </nav>
+      </div>
 
       {(error || notice) && (
         <div className={`max-w-7xl mx-auto w-full px-4 pt-3`} role="status" aria-live="polite">
