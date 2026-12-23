@@ -1,0 +1,70 @@
+﻿code,name_ar,name_fr,name_en,region,phone_code,dairas_count,communes_count,is_new_wilaya
+01,أدرار,Adrar,Adrar,south,049,6,16,false
+02,الشلف,Chlef,Chlef,north,027,13,35,false
+03,الأغواط,Laghouat,Laghouat,highlands,029,5,12,false
+04,أم البواقي,Oum El Bouaghi,Oum El Bouaghi,highlands,032,12,29,false
+05,باتنة,Batna,Batna,highlands,033,18,53,false
+06,بجاية,Bejaïa,Bejaia,north,034,19,52,false
+07,بسكرة,Biskra,Biskra,south,033,7,22,false
+08,بشار,Béchar,Bechar,south,049,6,11,false
+09,البليدة,Blida,Blida,north,025,10,25,false
+10,البويرة,Bouira,Bouira,north,026,12,45,false
+11,تامنغست,Tamanghasset,Tamanghasset,south,029,3,5,false
+12,تبسة,Tebessa,Tebessa,highlands,037,10,24,false
+13,تلمسان,Tlemcen,Tlemcen,north,043,19,49,false
+14,تيارت,Tiaret,Tiaret,highlands,046,12,36,false
+15,تيزي وزو,Tizi Ouzou,Tizi Ouzou,north,026,21,67,false
+16,الجزائر,Alger,Alger,north,021,0,57,false
+17,الجلفة,Djelfa,Djelfa,highlands,027,6,18,false
+18,جيجل,Jijel,Jijel,north,034,11,28,false
+19,سطيف,Sétif,Setif,highlands,036,20,60,false
+20,سعيدة,Saïda,Saida,highlands,048,6,16,false
+21,سكيكدة,Skikda,Skikda,north,038,13,38,false
+22,سيدي بلعباس,Sidi Bel Abbès,Sidi Bel Abbes,north,048,15,52,false
+23,عنابة,Annaba,Annaba,north,038,6,12,false
+24,قالمة,Guelma,Guelma,north,037,10,34,false
+25,قسنطينة,Constantine,Constantine,north,031,7,12,false
+26,المدية,Médéa,Medea,north,025,13,43,false
+27,مستغانم,Mostaganem,Mostaganem,north,045,10,32,false
+28,المسيلة,M’Sila,M'Sila,highlands,035,7,24,false
+29,معسكر,Mascara,Mascara,north,045,16,47,false
+30,ورقلة,Ouargla,Ouargla,south,029,5,8,false
+31,وهران,Oran,Oran,north,041,9,26,false
+32,البيض,El Bayadh,El Bayadh,highlands,049,5,15,false
+33,إليزي,Illizi,Illizi,south,029,4,4,false
+34,برج بوعريريج,Bordj Bou Arréridj,Bordj Bou Arreridj,highlands,035,10,34,false
+35,بومرداس,Boumerdes,Boumerdes,north,024,9,32,false
+36,الطارف,El Tarf,El Tarf,north,038,7,24,false
+37,تندوف,Tindouf,Tindouf,south,049,1,2,false
+38,تيسمسيلت,Tissemsilt,Tissemsilt,highlands,046,8,22,false
+39,الوادي,El Oued,El Oued,south,032,10,22,false
+40,خنشلة,Khenchela,Khenchela,highlands,032,8,21,false
+41,سوق أهراس,Souk Ahras,Souk Ahras,north,037,10,26,false
+42,تيبازة,Tipaza,Tipaza,north,024,10,28,false
+43,ميلة,Mila,Mila,north,031,13,32,false
+44,عين الدفلى,Aïn Defla,Ain Defla,north,027,14,36,false
+45,النعامة,Naama,Naama,highlands,049,7,12,false
+46,عين تيموشنت,Aïn Temouchent,Ain Temouchent,north,043,8,28,false
+47,غرداية,Ghardaïa,Ghardaia,south,029,8,10,false
+48,غليزان,Relizane,Relizane,north,046,13,38,false
+49,تيميمون,Timimoun,Timimoun,south,049,4,10,false
+50,برج باجي مختار,Bordj Badji Mokhtar,Bordj Badji Mokhtar,south,049,1,2,false
+51,أولاد جلال,Ouled Djellal,Ouled Djellal,south,033,2,6,false
+52,بني عباس,Béni Abbès,Beni Abbes,south,049,6,10,false
+53,إن صالح,In Salah,In Salah,south,029,2,3,false
+54,إن قزام,In Guezzam,In Guezzam,south,029,2,2,false
+55,توقرت,Touggourt,Touggourt,south,029,5,13,false
+56,جانت,Djanet,Djanet,south,029,1,2,false
+57,المغير,El M’Ghaier,El M'Ghaier,south,032,2,8,false
+58,المنيعة,El Meniaa,El Meniaa,south,029,1,3,false
+59,أفلو,Aflou,Aflou,highlands,029,5,12,true
+60,بريكة,Barika,Barika,highlands,033,3,8,true
+61,القنطرة,El Kantara,El Kantara,highlands,033,3,5,true
+62,بئر العاتر,Bir El Ater,Bir El Ater,highlands,037,2,4,true
+63,العريشة,El Aricha,El Aricha,highlands,043,2,4,true
+64,قصر الشلالة,Ksar Chellala,Ksar Chellala,highlands,046,2,6,true
+65,عين وسارة,Aïn Ouessara,Ain Ouessara,highlands,027,4,10,true
+66,مسعد,Messaad,Messaad,highlands,027,2,8,true
+67,قصر البخاري,Ksar El Boukhari,Ksar El Boukhari,highlands,025,6,21,true
+68,بوسعادة,Bou Saâda,Bou Saada,highlands,035,8,23,true
+69,الأبيض سيدي الشيخ,El Abiodh Sidi Cheikh,El Abiodh Sidi Cheikh,highlands,049,3,7,true

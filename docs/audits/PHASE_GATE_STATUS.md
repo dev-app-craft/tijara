@@ -1,0 +1,17 @@
+# Phase Gate Status
+
+| Phase | Name | Status | Evidence |
+|---|---|---|---|
+| 00 | Repository Audit & Autopilot Bootstrap | PASS | `docs/audits/BASELINE_AUDIT.md`, gap matrix, kit validator |
+| 01 | Foundation & Tenant Safety | PENDING | — |
+| 03 | Catalog & Checkout | PENDING | — |
+| 04 | Orders, Inventory & Shipping | PENDING | — |
+| 05 | Returns, CRM & Finance | PENDING | — |
+| 06 | MCP, Webhooks & Marketing Tracking | PENDING | — |
+| 07 | Security, Owner & Subscriptions | PENDING | — |
+| 02 | Storefront & Funnel Studio | PENDING | — |
+| 08 | Design & Motion Polish | PENDING | — |
+| 09 | Release Readiness Gate | PENDING | — |
+
+Gate rule: a phase moves to PASS only after its automated tests and checks pass on the final code for that phase.
+Docker execution and real shipping-provider calls are `BLOCKED` in this environment and are tracked separately.

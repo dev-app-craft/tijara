@@ -1,0 +1,4 @@
+# PROMPT 00 — Repository Audit & Autopilot Bootstrap
+اقرأ `AGENT_ENTRYPOINT.md` و`KIT_MANIFEST.json` وكل ملفات `specs/`. نفّذ تدقيقاً read-only: التقنية والإصدارات، الوحدات، schema/migrations، auth/RBAC/tenant isolation، APIs/OpenAPI، الواجهات/design tokens، التكاملات/jobs، الاختبارات، النشر وRunbook. صنّف كل مطلب `VERIFIED_COMPLETE`/`PARTIAL`/`PRESENT_UNVERIFIED`/`NOT_IMPLEMENTED`/`BLOCKED` مع أدلة. أنشئ `docs/audits/BASELINE_AUDIT.md` و`REQUIREMENTS_GAP_MATRIX.md` و`PHASE_GATE_STATUS.md`.
+
+لا تعدّل كود التطبيق في خطوة التدقيق. بعد حفظ التقرير، ابدأ تلقائياً أول مرحلة تنفيذية في `execution_order` بعد هذا التدقيق إذا لم يوجد blocker جوهري أو قرار منتج متعارض. لا تنتظر قبولاً يدوياً روتينياً. `phase_gate:auto` انتقال مشروط باجتياز الاختبارات والأدلة، وليس تجاوزاً لها. عند blocker سجّله مع الدليل وأوقف المراحل التابعة فقط.

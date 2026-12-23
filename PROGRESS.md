@@ -1,0 +1,32 @@
+# Tijara DZ — Progress
+
+Execution order: `00 → 01 → 03 → 04 → 05 → 06 → 07 → 02 → 08 → 09` (Autopilot, commit + push to `origin/main` per passed phase).
+
+| Phase | Status | Commit | Notes |
+|---|---|---|---|
+| 00 Repository Audit | PASS | pending | Baseline audit + gap matrix + gate table created |
+| 01 Foundation & Tenancy | PENDING | — | |
+| 03 Catalog & Checkout | PENDING | — | |
+| 04 Orders, Inventory & Shipping | PENDING | — | |
+| 05 Returns, CRM & Finance | PENDING | — | |
+| 06 MCP, Webhooks & Tracking | PENDING | — | |
+| 07 Security, Owner & Subscriptions | PENDING | — | |
+| 02 Storefront & Funnel Studio | PENDING | — | |
+| 08 Design & Motion Polish | PENDING | — | |
+| 09 Release Gate | PENDING | — | |
+
+## Environment
+
+- Python 3.12.16 (`.venv`), Django 5.2.20, DRF 3.18.3, Celery 5.7.0.
+- PostgreSQL 15.20 at 127.0.0.1:5432 (`.local/pgdata`), Redis 7.0.15 at 127.0.0.1:6379 — kept running.
+- Node v24.23.0, pnpm 12.23.0.
+- Docker execution: `BLOCKED` (no daemon/root in this environment); files authored only.
+- Geo dataset: `data/geo/` (69 wilayas, 1,541 communes; wilaya 16 daira gap accepted).
+
+## Decisions
+
+- D-050 stack fixed (Django 5.2 LTS, DRF, React/TS/Vite/Tailwind, PostgreSQL, Redis/Celery, Docker files).
+- ZR Express: official API only (`X-Tenant` + `X-Api-Key`); Procolis legacy rejected.
+- Yalidine and Ecotrack: adapters and mocks only until official docs/accounts are supplied; real calls `BLOCKED`.
+- `lucide-react` is the only icon library; no emoji/icon fonts.
+- No `sudo`; PostgreSQL and Redis stay running.

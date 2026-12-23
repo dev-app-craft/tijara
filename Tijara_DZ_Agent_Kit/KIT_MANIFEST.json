@@ -1,0 +1,53 @@
+{
+  "project": "Tijara DZ",
+  "version": "1.2.0",
+  "entrypoint": "AGENT_ENTRYPOINT.md",
+  "first_prompt": "prompts/00_REPOSITORY_AUDIT.md",
+  "policy": {
+    "ui_icons": "lucide-react-only",
+    "motion": "approved_specification_included_execute_in_final_design_phase",
+    "phase_gate": "auto",
+    "autopilot": "enabled_with_quality_gates_and_human_safety_stops",
+    "stack": "django-5.2-lts-drf-react-typescript-vite-postgresql-redis-celery-docker",
+    "subscription_payment": "ccp_manual_verification_initially_online_payment_later",
+    "digital_products": "enabled_manual_payment_verification_no_mixed_cart_v1",
+    "ad_tracking": [
+      "GA4",
+      "GTM",
+      "Meta Pixel",
+      "Meta Conversions API",
+      "TikTok Pixel",
+      "TikTok Events API"
+    ]
+  },
+  "kit_version": "1.2.0",
+  "motion_reference": "specs/12_SPATIAL_MOTION_SOURCE.md",
+  "specifications": [
+    "specs/00_PRODUCT_VISION.md",
+    "specs/01_ARCHITECTURE_AND_TENANCY.md",
+    "specs/02_STOREFRONT_FUNNEL_STUDIO.md",
+    "specs/03_CATALOG_AND_PRICING.md",
+    "specs/04_ORDERS_INVENTORY_SHIPPING.md",
+    "specs/05_RETURNS_CRM_FINANCE.md",
+    "specs/06_MCP_WEBHOOKS_INTEGRATIONS.md",
+    "specs/07_SECURITY_SUBSCRIPTIONS_OWNER.md",
+    "specs/08_DESIGN_SYSTEM.md",
+    "specs/09_MOTION_SPECIFICATION.md",
+    "specs/10_TESTING_ACCEPTANCE.md",
+    "specs/11_DECISION_REGISTER.md",
+    "specs/12_SPATIAL_MOTION_SOURCE.md"
+  ],
+  "execution_order": [
+    "prompts/00_REPOSITORY_AUDIT.md",
+    "prompts/01_FOUNDATION_AND_TENANCY.md",
+    "prompts/03_CATALOG_AND_CHECKOUT.md",
+    "prompts/04_ORDERS_INVENTORY_SHIPPING.md",
+    "prompts/05_RETURNS_CRM_FINANCE.md",
+    "prompts/06_MCP_AND_WEBHOOKS.md",
+    "prompts/07_SECURITY_OWNER_SUBSCRIPTIONS.md",
+    "prompts/02_STOREFRONT_AND_FUNNELS.md",
+    "prompts/08_DESIGN_AND_MOTION_POLISH.md",
+    "prompts/09_RELEASE_GATE.md"
+  ],
+  "version_policy": "version and kit_version must always match"
+}

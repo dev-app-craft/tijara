@@ -1,0 +1,36 @@
+# Requirements Gap Matrix
+
+Status values: `VERIFIED_COMPLETE`, `PARTIAL`, `PRESENT_UNVERIFIED`, `NOT_IMPLEMENTED`, `BLOCKED`.
+This matrix is updated after each phase; evidence means a command/test or a file read in this run.
+
+| ID | Requirement | Phase | Baseline status | Target evidence |
+|---|---|---|---|---|
+| R-01 | Django 5.2 + DRF + PostgreSQL + Redis + Celery foundation | 01 | NOT_IMPLEMENTED | `manage.py check`, migrations, health endpoint |
+| R-02 | Tenant-scoped users, merchants, stores, memberships | 01 | NOT_IMPLEMENTED | API tests + cross-tenant denials |
+| R-03 | Server-side RBAC incl. separate finance permissions | 01/05 | NOT_IMPLEMENTED | Permission matrix tests |
+| R-04 | Audit log with actor/before/after/reason | 01 | NOT_IMPLEMENTED | Audit tests |
+| R-05 | Five product types, variants, options, media, bundles | 03 | NOT_IMPLEMENTED | Catalog API tests |
+| R-06 | Decimal pricing, discounts, tier prices, snapshots | 03 | NOT_IMPLEMENTED | Pricing tests |
+| R-07 | Digital private files + manual payment approval + signed limited downloads | 03 | NOT_IMPLEMENTED | Download lifecycle tests |
+| R-08 | Cart/checkout COD, no mixed digital/physical cart | 03 | NOT_IMPLEMENTED | Checkout tests |
+| R-09 | Order lifecycle, item states, edit with before/after | 04 | NOT_IMPLEMENTED | Order tests |
+| R-10 | Multi-warehouse stock, atomic reserve/release, no overselling | 04 | NOT_IMPLEMENTED | Concurrency/stock tests |
+| R-11 | ZR official adapter; Yalidine/Ecotrack blocked adapters + mocks | 04 | BLOCKED (official docs) | Adapter contract/mock tests; real call BLOCKED |
+| R-12 | One order = one shipment, single pickup warehouse, cancel-before-replace | 04 | NOT_IMPLEMENTED | Shipment tests |
+| R-13 | Shipping webhooks: signature, dedup, replay/out-of-order | 04 | NOT_IMPLEMENTED | Webhook tests |
+| R-14 | Returns inspection before restock, exchange, offline refund record | 05 | NOT_IMPLEMENTED | Return tests |
+| R-15 | Reviews after delivery, approval, atomic coupon reward | 05 | NOT_IMPLEMENTED | Review/coupon tests |
+| R-16 | CRM dedup/merge, COD settlement, costs, expenses, KPIs | 05 | NOT_IMPLEMENTED | Finance tests |
+| R-17 | Printable PDF documents (monthly, return, exchange) | 05 | NOT_IMPLEMENTED | PDF generation test |
+| R-18 | Merchant webhooks via outbox, signing, retries, DLQ | 06 | NOT_IMPLEMENTED | Webhook delivery tests |
+| R-19 | MCP levels, scopes, approvals, rate limits, audit, revocation | 06 | NOT_IMPLEMENTED | MCP tests |
+| R-20 | Ad tracking GA4/GTM/Meta/TikTok config, dedup, consent, PII | 06 | NOT_IMPLEMENTED | Tracking tests |
+| R-21 | Owner panel, MFA, owner RBAC, security events/incidents | 07 | NOT_IMPLEMENTED | Owner/security tests |
+| R-22 | Subscriptions, entitlements, CCP manual review + activation codes | 07 | NOT_IMPLEMENTED | Billing tests |
+| R-23 | Storefront, 5 templates, Funnel Studio drafts/versions/publish | 02 | NOT_IMPLEMENTED | Storefront/studio tests + UI |
+| R-24 | Custom HTML/CSS sanitization and isolation | 02 | NOT_IMPLEMENTED | Sanitizer tests |
+| R-25 | Design tokens, RTL/LTR, dark mode, responsive, accessibility | 08 | NOT_IMPLEMENTED | Browser checks |
+| R-26 | Motion choreography + reduced-motion + data-driven layers | 08 | NOT_IMPLEMENTED | Browser/motion checks |
+| R-27 | Dockerfile + compose ready (execution BLOCKED) | 01–09 | BLOCKED | Static validation only |
+| R-28 | Release gate, runbooks, rollback, backup/restore evidence | 09 | NOT_IMPLEMENTED | `docs/release/RELEASE_GATE.md` |
+| R-29 | Geo 69/1,541 dataset | setup | VERIFIED_COMPLETE | `data/geo/README.md` |
