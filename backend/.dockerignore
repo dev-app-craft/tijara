@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+.env
+.env.*
+test_media/
+media/
+private_media/
+staticfiles/
+*.log
+.DS_Store

@@ -38,3 +38,4 @@ This matrix is updated after each phase; evidence means a command/test or a file
 | R-22 | Subscriptions, plans/entitlements, CCP manual review, activation codes, expired read-only gate | 07 | PASS | `apps/owner/tests.py` payment cycle/codes, plan limits, expired gate |
 | R-23 | Storefront templates, funnel page builder (draft/version/publish/approval/rollback), sanitized HTML/CSS, custom domains | 02 | PASS | apps.storefront tests 8/8; frontend Funnel Studio build passes |
 | R-24 | Design tokens (light/dark), focus, reduced-motion, lucide-only icons, touch targets | 08 | PASS | token contrast table; tsc/build; static screenshots |
+| R-25 | Release gate: full test/build checks, Dockerfile + compose, env template, production settings | 09 | PASS (Docker BLOCKED) | 54/54 tests, tsc+build, gunicorn smoke; docker build/run blocked (no daemon) |

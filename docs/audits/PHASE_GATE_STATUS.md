@@ -11,6 +11,7 @@
 | 07 | Owner Security, Subscriptions & CCP Billing | PASS | `apps.owner` 6/6 (suite 46/46) + `manage.py check`; no pending migrations |
 | 02 | Storefront & Funnel Studio | PASS | apps.storefront 8/8 (suite 54/54) + manage.py check; frontend tsc -b and vite build pass |
 | 08 | Design System & Motion Polish | PASS | frontend tsc -b + vite build; contrast ratios 4.5-13.7:1; login screenshot phone/desktop |
+| 09 | Release Gate & Deployment | PASS (Docker BLOCKED) | 54/54 tests; tsc+build; gunicorn DEBUG=0 smoke; compose YAML valid; Docker build/run not executed (no daemon) |
 | 07 | Security, Owner & Subscriptions | PENDING | — |
 | 02 | Storefront & Funnel Studio | PENDING | — |
 | 08 | Design & Motion Polish | PENDING | — |
