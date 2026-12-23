@@ -35,3 +35,5 @@ docker compose up --build -d
 Services: `db` (PostgreSQL 15), `redis` (Redis 7), `backend` (gunicorn, runs migrations and collectstatic on boot), `worker` and `beat` (Celery), `web` (nginx on port 8080 by default, proxies `/api` to the backend).
 
 Docker has not been executed in the build workspace (no Docker daemon); build and run it on a host with Docker.
+
+Release gate, runbook, rollback and backup/restore: `docs/release/RELEASE_GATE.md`. CI runs on pushes to `main` and pull requests via `.github/workflows/ci.yml`.

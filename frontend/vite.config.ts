@@ -7,6 +7,6 @@ export default defineConfig({
   server: {
     host: true,
     allowedHosts: true,
-    proxy: { "/api": "http://127.0.0.1:8001" },
+    proxy: { "/api": "http://127.0.0.1:8000" },
   },
 });

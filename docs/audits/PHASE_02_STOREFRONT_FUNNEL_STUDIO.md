@@ -14,4 +14,4 @@ Status: **PASS** (automated backend tests + frontend typecheck/build on final co
 - Verified: `tsc -b` exit 0, `vite build` exit 0 (215 kB JS / 23 kB CSS), login page rendered in headless Chromium at 1280×900. `pnpm install` exits 1 with `ERR_PNPM_IGNORED_BUILDS` for esbuild's postinstall under pnpm 12, yet dependencies install and builds pass.
 
 ## Tests
-`apps/storefront/tests.py` (8): templates/preserve data, draft+versions+validation, HTML/CSS sanitization, publish approval/unpublish, rollback, RBAC/tenant isolation, funnels entitlement, domains/product link/host resolution. Full backend suite: 54/54 OK; `manage.py check` clean; migrations applied.
+`apps/storefront/tests.py` (8): templates/preserve data, draft+versions+validation, HTML/CSS sanitization, publish approval/unpublish, rollback, RBAC/tenant isolation, funnels entitlement, domains/product link/host resolution. Full backend suite: 55/55 OK at final review (54/54 at phase time); `manage.py check` clean; migrations applied.
