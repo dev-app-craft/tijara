@@ -10,26 +10,31 @@ TEMPLATES = {
     "premium_luxury": {
         "name": "Premium Luxury", "name_ar": "فخامة راقية",
         "description": "Dark elegant palette, serif headings, generous spacing.",
+        "description_ar": "لوحة داكنة أنيقة، عناوين بخط كلاسيكي، ومسافات واسعة.",
         "tokens": {"colors": {"primary": "#B08D57", "bg": "#0F0F0F", "surface": "#1A1A1A", "text": "#F5F0E6", "muted": "#B8AE9C"}, "font": "serif", "radius": "2px", "spacing": "xl"},
     },
     "modern_minimal": {
         "name": "Modern Minimal", "name_ar": "بساطة عصرية",
         "description": "White canvas, black type, light rules.",
+        "description_ar": "خلفية بيضاء، خطوط سوداء، وتفاصيل خفيفة.",
         "tokens": {"colors": {"primary": "#111111", "bg": "#FFFFFF", "surface": "#F6F6F6", "text": "#111111", "muted": "#666666"}, "font": "sans", "radius": "4px", "spacing": "lg"},
     },
     "high_conversion": {
         "name": "High Conversion", "name_ar": "تحويل مرتفع",
         "description": "Bold CTA colors, urgency blocks, social proof first.",
+        "description_ar": "ألوان بارزة للأزرار، كتل إلحاح، وإثبات اجتماعي في المقدمة.",
         "tokens": {"colors": {"primary": "#E63946", "bg": "#FFFFFF", "surface": "#FFF1F2", "text": "#1D1D1D", "muted": "#6B7280"}, "font": "sans", "radius": "12px", "spacing": "md"},
     },
     "modern_store": {
         "name": "Modern Store", "name_ar": "متجر عصري",
         "description": "Balanced grid storefront with green accents.",
+        "description_ar": "واجهة متجر متوازنة بلمسات خضراء.",
         "tokens": {"colors": {"primary": "#0F766E", "bg": "#FFFFFF", "surface": "#F0FDFA", "text": "#111827", "muted": "#6B7280"}, "font": "sans", "radius": "8px", "spacing": "md"},
     },
     "hybrid": {
         "name": "Hybrid", "name_ar": "هجين",
         "description": "Storefront plus landing sections in one page.",
+        "description_ar": "متجر مع أقسام صفحة هبوط في صفحة واحدة.",
         "tokens": {"colors": {"primary": "#2563EB", "bg": "#FFFFFF", "surface": "#EFF6FF", "text": "#0F172A", "muted": "#64748B"}, "font": "sans", "radius": "10px", "spacing": "lg"},
     },
 }

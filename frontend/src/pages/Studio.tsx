@@ -7,7 +7,15 @@ import {
 import { api, errorMessage } from "../lib/api";
 import BlockRenderer, { BLOCK_TYPES, type Block, type Tokens } from "../components/BlockRenderer";
 
-type Template = { code: string; name: string; name_ar: string; description: string; tokens: Tokens };
+type Template = { code: string; name: string; name_ar: string; description: string; description_ar?: string; tokens: Tokens };
+
+const TEMPLATE_DESCRIPTION_AR: Record<string, string> = {
+  premium_luxury: "لوحة داكنة أنيقة، عناوين بخط كلاسيكي، ومسافات واسعة.",
+  modern_minimal: "خلفية بيضاء، خطوط سوداء، وتفاصيل خفيفة.",
+  high_conversion: "ألوان بارزة للأزرار، كتل إلحاح، وإثبات اجتماعي في المقدمة.",
+  modern_store: "واجهة متجر متوازنة بلمسات خضراء.",
+  hybrid: "متجر مع أقسام صفحة هبوط في صفحة واحدة.",
+};
 type Page = {
   id: number; slug: string; title: string; kind: string; status: string;
   draft_content: { blocks: Block[] }; draft_settings: Record<string, any>;
@@ -287,7 +295,7 @@ export default function Studio() {
                   <button key={t.code} onClick={() => void switchTemplate(t.code)} className={`text-right rounded-xl border-2 p-4 transition ${design.template === t.code ? "border-[color:var(--tj-accent)] bg-[color:var(--tj-accent-strong)]/10" : "border-[color:var(--tj-border)] hover:border-[color:var(--tj-border)]"}`}>
                     <div className="h-16 rounded-lg mb-3" style={{ background: `linear-gradient(135deg, ${t.tokens.colors?.bg}, ${t.tokens.colors?.primary})` }} />
                     <p className="font-semibold text-[color:var(--tj-text)]">{t.name_ar}</p>
-                    <p className="text-xs text-[color:var(--tj-text-secondary)] mt-1">{t.description}</p>
+                    <p className="text-xs text-[color:var(--tj-text-secondary)] mt-1">{t.description_ar || TEMPLATE_DESCRIPTION_AR[t.code] || t.description}</p>
                   </button>
                 ))}
               </div>
