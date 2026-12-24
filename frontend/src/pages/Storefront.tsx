@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { ArrowRight, Minus, PackagePlus, Plus, Search, ShoppingBag, ShoppingCart, Sparkles, Trash2, X } from "lucide-react";
 import { api, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { loadTracking, trackEvent, type TrackingConfig } from "../lib/tracking";
 
 type PublicProduct = {
   id: number; name: string; slug: string; kind: string; description?: string;
@@ -50,7 +51,13 @@ export default function Storefront() {
     setError("");
     setData(null);
     api<StoreData>(`/api/v1/storefront/${slug}`)
-      .then((d) => setData(d))
+      .then((d) => {
+        setData(d);
+        const tracking = ((d.store.settings as any)?.tracking ?? null) as TrackingConfig | null;
+        loadTracking(tracking);
+        trackEvent(tracking, "PageView", { content_name: d.store.name, currency: d.store.currency || "DZD" });
+        trackEvent(tracking, "ViewContent", { content_name: d.store.name, currency: d.store.currency || "DZD" });
+      })
       .catch((e) => setError(errorMessage(e)))
       .finally(() => setLoading(false));
   }, [slug]);
@@ -102,6 +109,8 @@ export default function Storefront() {
         json: { product_id: p.id, variant_id: p.default_variant_id ?? null, quantity: 1 },
       });
       setCart(updated);
+      const tracking = ((data?.store.settings as any)?.tracking ?? null) as TrackingConfig | null;
+      trackEvent(tracking, "AddToCart", { content_name: p.name, value: Number(p.price) || 0, currency: data?.store.currency || "DZD" });
       setCartOpen(true);
     } catch (e) {
       setCartError(errorMessage(e));

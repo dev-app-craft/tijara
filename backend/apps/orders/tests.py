@@ -322,6 +322,22 @@ class InventoryAndShippingTests(TijaraAPITestCase):
         self.assertEqual(providers["yalidine"]["verification_status"], "BLOCKED_NEEDS_OFFICIAL_DOCS")
         self.assertEqual(providers["mock"]["verification_status"], "TEST_ONLY_MOCK")
         self.assertTrue(providers["zr_express"]["is_configured"])
+        self.assertEqual(providers["zr_express"]["mode"], "live")
+        self.assertEqual(providers["zr_express"]["credential_keys"], ["api_key", "tenant"])
+        self.assertEqual(providers["mock"]["credential_keys"], [])
+
+        r = self.client.put(
+            f"/api/v1/stores/{self.store_id}/shipping/integrations/zr_express",
+            {"is_active": True, "settings": {"mode": "mock"}, "credentials": {"tenant": "tenant-x", "api_key": "secret-key"}},
+            format="json", **self.auth(self.token),
+        )
+        self.assertEqual(r.status_code, 200, r.data)
+        r = self.client.get(f"/api/v1/stores/{self.store_id}/shipping/providers", **self.auth(self.token))
+        providers = {p["provider"]: p for p in r.data}
+        self.assertEqual(providers["zr_express"]["mode"], "mock")
+        from apps.shipping.adapters import MockAdapter, adapter_for
+        integration = ShippingIntegration.objects.get(store_id=self.store_id, provider="zr_express")
+        self.assertIsInstance(adapter_for("zr_express", integration), MockAdapter)
 
 
 class ManualOrderAndOverviewTests(TijaraAPITestCase):

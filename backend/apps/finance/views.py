@@ -111,9 +111,9 @@ class CodSettlementReconcileView(APIView):
 class ProductCostListCreateView(APIView):
     def get(self, request, store_id):
         store, _ = get_store_access(request, store_id, "finance.read")
-        qs = ProductCost.objects.filter(store=store).order_by("-effective_from", "-id")[:200]
+        qs = ProductCost.objects.filter(store=store).select_related("product").order_by("-effective_from", "-id")[:200]
         return Response([
-            {"id": c.id, "product": c.product_id, "variant": c.variant_id, "cost": f"{c.cost:.2f}", "effective_from": c.effective_from}
+            {"id": c.id, "product": c.product_id, "product_name": c.product.name, "variant": c.variant_id, "cost": f"{c.cost:.2f}", "effective_from": c.effective_from}
             for c in qs
         ])
 

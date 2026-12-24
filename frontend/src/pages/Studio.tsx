@@ -833,9 +833,8 @@ function FunnelEditor({
             <div className="mb-4 flex flex-wrap items-center gap-2">
               <TrendingUp size={18} style={{ color: "var(--tj-accent)" }} aria-hidden="true" />
               <h2 className="font-bold">البكسلات والتتبّع</h2>
-              <WipBadge />
             </div>
-            <p className="-mt-2 mb-4 text-xs" style={{ color: "var(--tj-text-muted)" }}>تُحفظ المعرّفات فقط حالياً ولا تُحمّل سكربتات البكسل في صفحة الزائر بعد.</p>
+            <p className="-mt-2 mb-4 text-xs" style={{ color: "var(--tj-text-muted)" }}>تُحمّل السكربتات فعلياً في صفحة الفانل: PageView وViewContent عند الدخول، وPurchase عند نجاح الطلب (بالدينار).</p>
             <div className="grid gap-4 sm:grid-cols-3">
               <Field label="Meta Pixel ID">
                 <input className="tj-input w-full" dir="ltr" value={pageConfig.meta_pixel?.id || ""} onChange={(e) => setPageConfig({ ...pageConfig, meta_pixel: { id: e.target.value } })} placeholder="1234567890" />
@@ -854,7 +853,7 @@ function FunnelEditor({
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="rounded-xl border p-3" style={{ borderColor: "var(--tj-border)" }}>
                 <div className="mb-3 flex items-center justify-between gap-2">
-                  <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">ربط Google Sheets <WipBadge /></p>
+                  <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">ربط Google Sheets</p>
                   <Toggle checked={Boolean(pageConfig.google_sheets?.enabled)} onChange={(v) => setPageConfig({ ...pageConfig, google_sheets: { ...pageConfig.google_sheets, enabled: v } })} label="تفعيل Google Sheets" />
                 </div>
                 <Field label="رابط جدول Google Sheets">

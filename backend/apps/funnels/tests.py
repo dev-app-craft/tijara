@@ -231,6 +231,51 @@ class FunnelApiTests(TijaraAPITestCase):
         self.client.post(f"{self.base()}/{funnel['id']}/unpublish", {}, format="json", **self.auth(self.token))
         self.assertEqual(self.client.post(url, payload, format="json").status_code, 404)
 
+    def test_order_pushes_row_to_google_sheets_non_blocking(self):
+        from unittest import mock
+
+        funnel = self.create_funnel(slug="sheet-funnel", page_config={
+            "google_sheets": {"enabled": True, "webhook_url": "https://script.google.com/macros/s/demo/exec"},
+        }).data
+        self.client.post(f"{self.base()}/{funnel['id']}/publish", {}, format="json", **self.auth(self.token))
+        url = f"/api/v1/storefront/{self.slug}/funnels/sheet-funnel/order"
+        payload = {
+            "customer_name": "Sheet Customer", "phone": "0550123456", "wilaya_code": "16",
+            "commune_code": "1601", "address": "1 Rue Test, Alger", "delivery_method": "home", "quantity": 1,
+            "form_opened_at": time.time() - 10,
+        }
+
+        class _SyncThread:
+            def __init__(self, target=None, args=(), daemon=None, **kwargs):
+                self._target, self._args = target, args
+
+            def start(self):
+                self._target(*self._args)
+
+        response = mock.Mock(status_code=200)
+        with mock.patch("apps.orders.sheets.threading.Thread", _SyncThread), \
+                mock.patch("apps.orders.sheets.requests.post", return_value=response) as post, \
+                self.captureOnCommitCallbacks(execute=True):
+            r = self.client.post(url, payload, format="json")
+        self.assertEqual(r.status_code, 201, r.data)
+        post.assert_called_once()
+        self.assertEqual(post.call_args.args[0], "https://script.google.com/macros/s/demo/exec")
+        self.assertEqual(post.call_args.kwargs["timeout"], 3)
+        row = post.call_args.kwargs["json"]
+        self.assertEqual(row["currency"], "DZD")
+        self.assertEqual(row["funnel_slug"], "sheet-funnel")
+        order = Order.objects.get(pk=r.data["id"])
+        self.assertEqual(order.sheets_sync_status, "sent")
+
+        with mock.patch("apps.orders.sheets.threading.Thread", _SyncThread), \
+                mock.patch("apps.orders.sheets.requests.post", side_effect=RuntimeError("boom")), \
+                self.captureOnCommitCallbacks(execute=True):
+            r2 = self.client.post(url, payload, format="json")
+        self.assertEqual(r2.status_code, 201, r2.data)
+        order2 = Order.objects.get(pk=r2.data["id"])
+        self.assertEqual(order2.sheets_sync_status, "failed")
+        self.assertIn("boom", order2.sheets_sync_error)
+
     def test_theme_custom_css_and_visual_blocks(self):
         blocks = [
             {"type": "ticker", "props": {"items": ["دفع عند الاستلام", "توصيل 58 ولاية"]}},

@@ -1,14 +1,25 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { BadgeCheck, ShieldAlert, ShieldX, Truck } from "lucide-react";
-import { api } from "../lib/api";
+import { BadgeCheck, KeyRound, ShieldAlert, ShieldX, Truck } from "lucide-react";
+import { api, errorMessage } from "../lib/api";
 import { useAsync, usePaged } from "../lib/hooks";
 import { useI18n } from "../lib/i18n";
 import { useStore } from "../components/Shell";
 import { loadWilayas, wilayaName, type Wilaya } from "../lib/geo";
-import { Badge, Button, Card, CardTitle, EmptyState, ErrorState, PageHeader, SkeletonRows, StatusBadge, TableWrap } from "../components/ui";
+import { Badge, Button, Card, CardTitle, EmptyState, ErrorState, Field, Modal, PageHeader, SkeletonRows, StatusBadge, TableWrap, useToast } from "../components/ui";
 import type { OrderRow } from "./Dashboard";
 
-type Provider = { provider: string; name: string; verification_status: string; is_configured: boolean; is_default: boolean; supports_cancel: boolean; supports_webhook: boolean };
+type Provider = { provider: string; name: string; verification_status: string; is_configured: boolean; is_default: boolean; supports_cancel: boolean; supports_webhook: boolean; mode?: string; credential_keys?: string[] };
+
+const CREDENTIAL_FIELDS: Record<string, { key: string; label: string }[]> = {
+  zr_express: [{ key: "tenant", label: "X-Tenant" }, { key: "api_key", label: "X-Api-Key" }],
+  yalidine: [{ key: "api_id", label: "API ID" }, { key: "api_token", label: "API Token" }],
+  ecotrack: [{ key: "domain", label: "Domaine" }, { key: "api_token", label: "API Token" }],
+};
+
+function providerFields(provider: string) {
+  return CREDENTIAL_FIELDS[provider] ?? [{ key: "api_key", label: "API Key" }];
+}
 
 export default function ShippingPage() {
   const { storeId } = useStore();
@@ -20,6 +31,43 @@ export default function ShippingPage() {
   const rows = [...inTransit.items, ...outForDelivery.items];
   const wList: Wilaya[] = wilayas.data ?? [];
   const loading = inTransit.loading || outForDelivery.loading;
+  const toast = useToast();
+  const [editing, setEditing] = useState<Provider | null>(null);
+  const [credValues, setCredValues] = useState<Record<string, string>>({});
+  const [masked, setMasked] = useState<Record<string, string>>({});
+  const [mode, setMode] = useState("live");
+  const [active, setActive] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [saveErr, setSaveErr] = useState("");
+
+  async function openConfig(p: Provider) {
+    setEditing(p); setCredValues({}); setMasked({}); setMode(p.mode ?? "live"); setActive(p.is_configured); setSaveErr("");
+    try {
+      const existing = await api<{ credentials_masked: Record<string, string>; settings: Record<string, unknown>; is_active: boolean }>(`/api/v1/stores/${storeId}/shipping/integrations/${p.provider}`);
+      setMasked(existing.credentials_masked ?? {});
+      setMode(existing.settings?.mode === "mock" ? "mock" : "live");
+      setActive(existing.is_active);
+    } catch { /* not configured yet */ }
+  }
+
+  async function saveConfig() {
+    if (!editing) return;
+    setSaving(true); setSaveErr("");
+    try {
+      const credentials: Record<string, string> = {};
+      for (const f of providerFields(editing.provider)) {
+        const v = (credValues[f.key] ?? "").trim();
+        if (v) credentials[f.key] = v;
+      }
+      await api(`/api/v1/stores/${storeId}/shipping/integrations/${editing.provider}`, {
+        method: "PUT",
+        json: { credentials, settings: { ...(mode === "mock" ? { mode: "mock" } : { mode: "live" }) }, is_active: active },
+      });
+      toast.push("success", t("common.saved"));
+      setEditing(null);
+      providers.reload();
+    } catch (e) { setSaveErr(errorMessage(e)); } finally { setSaving(false); }
+  }
 
   return (
     <div>
@@ -53,6 +101,10 @@ export default function ShippingPage() {
                     <div>{t("shipping.supportsCancel")}: <strong>{p.supports_cancel ? t("common.yes") : t("common.no")}</strong></div>
                     <div>{t("shipping.supportsWebhooks")}: <strong>{p.supports_webhook ? t("common.yes") : t("common.no")}</strong></div>
                   </dl>
+                  <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
+                    <Badge tone={p.mode === "mock" ? "warning" : "info"}>{p.mode === "mock" ? "Mock" : "Live"}</Badge>
+                    {p.provider !== "mock" ? <Button size="sm" icon={KeyRound} onClick={() => openConfig(p)}>المفاتيح والوضع</Button> : null}
+                  </div>
                 </div>
               );
             })}
@@ -91,6 +143,28 @@ export default function ShippingPage() {
           </div>
         ) : null}
       </Card>
+      <Modal open={!!editing} onClose={() => setEditing(null)} title={editing ? `إعداد ${editing.name}` : ""} size="sm" footer={<><Button onClick={() => setEditing(null)}>{t("common.cancel")}</Button><Button variant="primary" loading={saving} onClick={saveConfig}>{t("common.save")}</Button></>}>
+        {editing ? (
+          <div className="space-y-4">
+            <Field label="الوضع" htmlFor="ship-mode">
+              <select id="ship-mode" className="tj-select" value={mode} onChange={(e) => setMode(e.target.value)}>
+                <option value="live">حقيقي (Live)</option>
+                <option value="mock">تجريبي (Mock)</option>
+              </select>
+            </Field>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm">تفعيل الشركة</span>
+              <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} aria-label="تفعيل الشركة" />
+            </div>
+            {providerFields(editing.provider).map((f) => (
+              <Field key={f.key} label={f.label} htmlFor={`cred-${f.key}`} hint={masked[f.key] ? `محفوظ: ${masked[f.key]}` : "اتركه فارغاً للإبقاء على القيمة المحفوظة."}>
+                <input id={`cred-${f.key}`} dir="ltr" className="tj-input font-mono" value={credValues[f.key] ?? ""} onChange={(e) => setCredValues((c) => ({ ...c, [f.key]: e.target.value }))} autoComplete="off" placeholder={masked[f.key] ?? ""} />
+              </Field>
+            ))}
+            {saveErr ? <p role="alert" className="text-sm font-medium" style={{ color: "var(--tj-danger)" }}>{saveErr}</p> : null}
+          </div>
+        ) : null}
+      </Modal>
     </div>
   );
 }

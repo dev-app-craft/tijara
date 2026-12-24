@@ -106,6 +106,7 @@ export default function FinancePage() {
       <div className="mt-5 grid gap-5 xl:grid-cols-2">
         <ExpensesSection storeId={storeId} canWrite={can("finance.manage")} toastPush={toast.push} />
         <DocumentsSection storeId={storeId} toastPush={toast.push} />
+        {can("finance.manage") ? <ProductCostsSection storeId={storeId} toastPush={toast.push} /> : null}
       </div>
     </div>
   );
@@ -293,6 +294,80 @@ function DocumentsSection({ storeId, toastPush }: { storeId: number; toastPush: 
           {err ? <p role="alert" className="text-sm font-medium" style={{ color: "var(--tj-danger)" }}>{err}</p> : null}
         </div>
       </Modal>
+    </Card>
+  );
+}
+
+type CostRow = { id: number; product: number; product_name?: string; cost: string; effective_from: string };
+
+function ProductCostsSection({ storeId, toastPush }: { storeId: number; toastPush: (k: "success" | "error" | "info", s: string) => void }) {
+  const { t, fmtMoney } = useI18n();
+  const [rows, setRows] = useState<CostRow[] | null>(null);
+  const [products, setProducts] = useState<{ id: number; name: string }[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [productId, setProductId] = useState("");
+  const [cost, setCost] = useState("");
+  const [effectiveFrom, setEffectiveFrom] = useState(iso());
+  const [busy, setBusy] = useState(false);
+  const [formErr, setFormErr] = useState("");
+
+  const load = useCallback(() => {
+    setError(null);
+    api<CostRow[]>(`/api/v1/stores/${storeId}/product-costs`).then(setRows).catch((e) => setError(errorMessage(e)));
+  }, [storeId]);
+  useEffect(load, [load]);
+  useEffect(() => {
+    api<{ results: { id: number; name: string }[] }>(`/api/v1/stores/${storeId}/products?page_size=100`)
+      .then((d) => setProducts((d.results ?? []).map((p) => ({ id: p.id, name: p.name }))))
+      .catch(() => setProducts([]));
+  }, [storeId]);
+
+  async function save() {
+    setBusy(true); setFormErr("");
+    try {
+      await api(`/api/v1/stores/${storeId}/product-costs`, { method: "POST", json: { product_id: Number(productId), cost, effective_from: effectiveFrom } });
+      toastPush("success", t("common.saved"));
+      setCost(""); setProductId(""); load();
+    } catch (e) { setFormErr(errorMessage(e)); } finally { setBusy(false); }
+  }
+
+  return (
+    <Card className="mt-5" padded={false}>
+      <div className="p-4 sm:p-5">
+        <CardTitle>تكلفة المنتج (product-costs) — لحساب صافي الربح الحقيقي</CardTitle>
+        <div className="mt-3 grid gap-3 sm:grid-cols-4">
+          <Field label="المنتج" htmlFor="pc-product" required>
+            <select id="pc-product" className="tj-select" value={productId} onChange={(e) => setProductId(e.target.value)}>
+              <option value="">—</option>
+              {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </Field>
+          <Field label="التكلفة (دج)" htmlFor="pc-cost" required>
+            <input id="pc-cost" dir="ltr" type="number" min="0" step="0.01" className="tj-input tabular-nums" value={cost} onChange={(e) => setCost(e.target.value)} />
+          </Field>
+          <Field label="تاريخ السريان" htmlFor="pc-date" required>
+            <input id="pc-date" dir="ltr" type="date" className="tj-input" value={effectiveFrom} onChange={(e) => setEffectiveFrom(e.target.value)} />
+          </Field>
+          <div className="flex items-end"><Button variant="primary" icon={Plus} loading={busy} disabled={!productId || !cost || !effectiveFrom} onClick={save} className="w-full">{t("common.save")}</Button></div>
+        </div>
+        {formErr ? <p role="alert" className="mt-2 text-sm font-medium" style={{ color: "var(--tj-danger)" }}>{formErr}</p> : null}
+      </div>
+      {error ? <ErrorState message={error} onRetry={load} /> : !rows ? <SkeletonRows rows={3} cols={3} /> : rows.length === 0 ? <EmptyState icon={Receipt} title="لا توجد تكاليف مسجلة" /> : (
+        <TableWrap>
+          <table className="tj-table">
+            <thead><tr><th>المنتج</th><th>التكلفة</th><th>تاريخ السريان</th></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td>{r.product_name ?? `#${r.product}`}</td>
+                  <td className="tabular-nums">{fmtMoney(r.cost)}</td>
+                  <td className="tabular-nums">{r.effective_from}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </TableWrap>
+      )}
     </Card>
   );
 }

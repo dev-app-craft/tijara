@@ -22,6 +22,7 @@ from apps.funnels.validation import (
     validate_sales_config,
     validate_theme_config,
 )
+from apps.orders.sheets import schedule_order_row
 from apps.owner.services import enforce_feature, enforce_limit
 from common.access import get_store_access
 
@@ -398,6 +399,7 @@ class PublicFunnelOrderView(APIView):
             cart = Cart.objects.create(store=funnel.store)
             add_cart_item(funnel.store, cart.token, product.id, variant_id=variant_id, quantity=quantity)
             order = checkout(funnel.store, cart.token, payload, request=request)
+            schedule_order_row(order, funnel)
         funnel.refresh_from_db(fields=["orders_count", "confirmed_orders_count"])
         return Response({
             "id": order.pk,

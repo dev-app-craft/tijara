@@ -123,6 +123,7 @@ class OrderSerializer(serializers.ModelSerializer):
             "customer_name", "phone", "email", "wilaya_code", "commune_code", "address",
             "delivery_method", "customer_note", "subtotal", "discount_total", "shipping_total",
             "total", "coupon_code", "stock_status", "assembly_status", "warehouse", "placed_at",
+            "sheets_sync_status", "sheets_sync_error",
             "items", "status_history", "download_tokens", "shipments", "edit_logs", "reservations", "created_at", "updated_at",
         ]
 

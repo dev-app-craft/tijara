@@ -19,7 +19,7 @@ from apps.orders.inventory import (
 )
 from apps.orders.models import Order, OrderEditLog, OrderItem, OrderStatusHistory, Shipment, ShipmentEvent
 from apps.orders.services import PricingError
-from apps.shipping.adapters import AdapterBlocked, AdapterNotSupported, get_adapter
+from apps.shipping.adapters import AdapterBlocked, AdapterNotSupported, adapter_for, get_adapter
 from apps.shipping.models import PROVIDER_CHOICES, ShippingIntegration
 
 logger = logging.getLogger(__name__)
@@ -76,7 +76,7 @@ def _cancel_active_shipment(order, actor, reason, request=None):
     if shipment.provider == "mock":
         adapter = get_adapter("mock", get_integration(order.store, "mock"))
     else:
-        adapter = get_adapter(shipment.provider, get_integration(order.store, shipment.provider))
+        adapter = adapter_for(shipment.provider, get_integration(order.store, shipment.provider))
     result = adapter.cancel_shipment(shipment)
     status_value = result.get("status") if isinstance(result, dict) else getattr(result, "status", None)
     if status_value != "cancelled":
@@ -102,7 +102,7 @@ def create_shipment(store, order_id, provider, actor=None, request=None):
     if order.stock_status not in ("reserved", "preorder") or order.assembly_status != "assembled":
         raise _conflict("order_not_ready_for_shipping", "Order stock must be reserved and assembled before shipping.")
     integration = get_integration(store, provider)
-    adapter = get_adapter(provider, integration)
+    adapter = adapter_for(provider, integration)
     items = list(order.items.all())
     order_for_adapter = Order.objects.get(pk=order.pk)
     order_for_adapter._prefetched_objects_cache = {}

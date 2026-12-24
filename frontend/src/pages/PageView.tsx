@@ -5,6 +5,7 @@ import { CheckCircle2, Eye, HandCoins, ShieldCheck, Truck } from "lucide-react";
 import BlockRenderer, { type Block, type Tokens } from "../components/BlockRenderer";
 import type { FunnelOffer, FunnelOrderPayload } from "../components/FunnelFormBlock";
 import { contrastText, formatDzd, normalizeTheme, scopeCss, themeStyle, type ThemeConfig } from "../lib/funnelTheme";
+import { loadTracking, trackEvent, type TrackingConfig } from "../lib/tracking";
 
 type PublicPage = {
   store: { id: number; name: string; slug: string; currency: string };
@@ -86,6 +87,12 @@ export default function PageView() {
         const rawOffers: any[] = Array.isArray(funnel.sales_config?.offers) ? funnel.sales_config.offers : [];
         const defaultIdx = rawOffers.findIndex((o) => o?.is_default && Number(o?.price) > 0);
         if (defaultIdx >= 0) setSelectedOfferIndex(defaultIdx);
+        const tracking = funnel.page_config as TrackingConfig | undefined;
+        loadTracking(tracking);
+        const defaultValue = Number(rawOffers.find((o) => o?.is_default && Number(o?.price) > 0)?.price ?? funnel.sales_config?.pricing?.price) || 0;
+        const value = defaultValue;
+        trackEvent(tracking, "PageView", { content_name: funnel.title, currency: "DZD" });
+        trackEvent(tracking, "ViewContent", { content_name: funnel.title, value, currency: "DZD" });
         const seo = funnel.page_config?.seo;
         document.title = seo?.title || funnel.title;
         if (seo?.description) {
@@ -177,6 +184,9 @@ export default function PageView() {
         json: payload,
       });
       setPlaced({ number: res.number });
+      const tracking = funnel.page_config as TrackingConfig | undefined;
+      const chosen = payload.offer_index != null ? offers.find((o) => o.index === payload.offer_index) : selectedOffer;
+      trackEvent(tracking, "Purchase", { content_name: funnel.title, value: chosen ? chosen.price : price, currency: "DZD", order_id: res.number });
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e) {
       setOrderError(errorMessage(e));

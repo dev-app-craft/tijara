@@ -41,15 +41,25 @@ function StoreTab({ storeId, canWrite }: { storeId: number; canWrite: boolean })
   const { mode, setMode } = useTheme();
   const toast = useToast();
   const [form, setForm] = useState({ name: "", slug: "", email: "", phone: "", currency: "DZD", timezone: "Africa/Algiers" });
+  const [tracking, setTracking] = useState({ meta: "", tiktok: "", ga4: "" });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (store) setForm((f) => ({ ...f, name: store.name ?? "", slug: store.slug ?? "", email: (store as any).email ?? "", phone: (store as any).phone ?? "", currency: store.currency ?? "DZD", timezone: (store as any).timezone ?? "Africa/Algiers" }));
+    if (store) {
+      setForm((f) => ({ ...f, name: store.name ?? "", slug: store.slug ?? "", email: (store as any).email ?? "", phone: (store as any).phone ?? "", currency: store.currency ?? "DZD", timezone: (store as any).timezone ?? "Africa/Algiers" }));
+      const tr = ((store as any).settings?.tracking ?? {}) as { meta_pixel?: { id?: string }; tiktok_pixel?: { id?: string }; ga4?: { measurement_id?: string; id?: string } };
+      setTracking({ meta: tr.meta_pixel?.id ?? "", tiktok: tr.tiktok_pixel?.id ?? "", ga4: tr.ga4?.measurement_id ?? tr.ga4?.id ?? "" });
+    }
   }, [store]);
   async function save() {
     setBusy(true); setErr("");
     try {
-      await api(`/api/v1/stores/${storeId}`, { method: "PATCH", json: form });
+      const currentSettings = ((store as any)?.settings ?? {}) as Record<string, unknown>;
+      const nextTracking: Record<string, unknown> = {};
+      if (tracking.meta.trim()) nextTracking.meta_pixel = { id: tracking.meta.trim() };
+      if (tracking.tiktok.trim()) nextTracking.tiktok_pixel = { id: tracking.tiktok.trim() };
+      if (tracking.ga4.trim()) nextTracking.ga4 = { measurement_id: tracking.ga4.trim() };
+      await api(`/api/v1/stores/${storeId}`, { method: "PATCH", json: { ...form, settings: { ...currentSettings, tracking: nextTracking } } });
       toast.push("success", t("common.saved")); reloadStore();
     } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   }
@@ -69,6 +79,14 @@ function StoreTab({ storeId, canWrite }: { storeId: number; canWrite: boolean })
           <Field label={t("settings.phone")} htmlFor="st-phone"><input id="st-phone" dir="ltr" className="tj-input" value={form.phone} disabled={!canWrite} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} /></Field>
           <Field label={t("settings.currency")} htmlFor="st-currency"><input id="st-currency" dir="ltr" className="tj-input" value={form.currency} disabled={!canWrite} onChange={(e) => setForm((f) => ({ ...f, currency: e.target.value }))} /></Field>
           <Field label={t("settings.timezone")} htmlFor="st-tz"><input id="st-tz" dir="ltr" className="tj-input" value={form.timezone} disabled={!canWrite} onChange={(e) => setForm((f) => ({ ...f, timezone: e.target.value }))} /></Field>
+        </div>
+        <div className="mt-4 border-t pt-4" style={{ borderColor: "var(--tj-border)" }}>
+          <p className="mb-2 text-sm font-bold">البكسلات الافتراضية للمتجر (Meta / TikTok / GA4)</p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="Meta Pixel ID" htmlFor="st-meta"><input id="st-meta" dir="ltr" className="tj-input font-mono" value={tracking.meta} disabled={!canWrite} onChange={(e) => setTracking((v) => ({ ...v, meta: e.target.value }))} /></Field>
+            <Field label="TikTok Pixel ID" htmlFor="st-tt"><input id="st-tt" dir="ltr" className="tj-input font-mono" value={tracking.tiktok} disabled={!canWrite} onChange={(e) => setTracking((v) => ({ ...v, tiktok: e.target.value }))} /></Field>
+            <Field label="GA4 Measurement ID" htmlFor="st-ga4"><input id="st-ga4" dir="ltr" className="tj-input font-mono" value={tracking.ga4} disabled={!canWrite} onChange={(e) => setTracking((v) => ({ ...v, ga4: e.target.value }))} /></Field>
+          </div>
         </div>
         {err ? <p role="alert" className="mt-3 text-sm font-medium" style={{ color: "var(--tj-danger)" }}>{err}</p> : null}
         {canWrite ? <div className="mt-4 flex justify-end"><Button variant="primary" icon={Save} loading={busy} onClick={save} disabled={!form.name}>{t("common.save")}</Button></div> : null}
@@ -222,17 +240,13 @@ function BillingTab({ storeId }: { storeId: number }) {
     setForm({ months: "1", reference: "", amount: String(Number(plan.price_monthly)) });
     setReceipt(null); setReqErr("");
   }
-  function changeMonths(v: string) {
-    const m = Number(v) || 1;
-    setForm((f) => ({ ...f, months: v, amount: upgradePlan ? String(Number(upgradePlan.price_monthly) * m) : f.amount }));
-  }
   async function submitRequest() {
     if (!upgradePlan) return;
     setReqBusy(true); setReqErr("");
     try {
       const fd = new FormData();
       fd.append("plan_code", upgradePlan.code);
-      fd.append("duration_months", form.months);
+      fd.append("duration_months", "1");
       fd.append("reference", form.reference.trim());
       fd.append("amount", form.amount.trim());
       if (receipt) fd.append("receipt", receipt);
@@ -349,13 +363,9 @@ function BillingTab({ storeId }: { storeId: number }) {
         {upgradePlan ? (
           <div className="space-y-4">
             <p className="text-sm" style={{ color: "var(--tj-text-secondary)" }}>{t("settings.upgradeFor")} <strong style={{ color: "var(--tj-text)" }}>{upgradePlan.name}</strong> · {fmtMoney(upgradePlan.price_monthly)} / {t("settings.month")}</p>
-            <Field label={t("settings.duration")} htmlFor="upg-months">
-              <select id="upg-months" className="tj-select" value={form.months} onChange={(e) => changeMonths(e.target.value)}>
-                {[1, 3, 6, 12].map((m) => <option key={m} value={m}>{m} {t("settings.month")}</option>)}
-              </select>
-            </Field>
+            <p className="text-xs" style={{ color: "var(--tj-text-muted)" }}>الفوترة شهرية فقط (شهر واحد).</p>
             <Field label={t("settings.amount")} htmlFor="upg-amount">
-              <input id="upg-amount" dir="ltr" type="number" min="1" className="tj-input tabular-nums" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} />
+              <input id="upg-amount" dir="ltr" type="number" min="0" className="tj-input tabular-nums" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} />
             </Field>
             <Field label={t("settings.reference")} htmlFor="upg-ref" required hint={t("settings.referenceHint")}>
               <input id="upg-ref" dir="ltr" className="tj-input font-mono" value={form.reference} onChange={(e) => setForm((f) => ({ ...f, reference: e.target.value }))} placeholder="BaridiMob / CCP ref" />

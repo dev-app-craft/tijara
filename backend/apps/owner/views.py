@@ -312,8 +312,8 @@ class SubscriptionListCreateView(APIView):
                     months = int(data.get("duration_months", 1))
                 except (TypeError, ValueError) as exc:
                     raise exceptions.ValidationError({"duration_months": ["Must be an integer."]}) from exc
-                if months < 1 or months > 12:
-                    raise exceptions.ValidationError({"duration_months": ["Must be between 1 and 12."]})
+                if months != 1:
+                    raise exceptions.ValidationError({"duration_months": ["Monthly billing only: duration must be 1 month."]})
                 sub = services.activate_subscription(merchant, plan, months, actor=session.user, note=str(data.get("note") or "")[:255], action="owner_activated")
         services.log_security_event("admin_action", "info", merchant=merchant, user=session.user, request=request, metadata={"action": "subscription_set", "plan": plan.code, "status": sub.status})
         return Response(_subscription_data(sub), status=201)

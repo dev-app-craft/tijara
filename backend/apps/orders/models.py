@@ -125,6 +125,8 @@ class Order(TimeStampedModel):
     assembly_status = models.CharField(max_length=10, default="none")
     warehouse = models.ForeignKey(Warehouse, null=True, blank=True, on_delete=models.SET_NULL, related_name="orders")
     placed_at = models.DateTimeField(null=True, blank=True)
+    sheets_sync_status = models.CharField(max_length=12, default="skipped")
+    sheets_sync_error = models.CharField(max_length=255, blank=True)
 
     class Meta:
         indexes = [

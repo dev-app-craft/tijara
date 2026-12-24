@@ -360,3 +360,19 @@ class OwnerBillingTests(TijaraAPITestCase):
         r = self.client.get("/api/v1/owner-console/payment-requests", **self.auth(sup_token))
         self.assertNotIn(pid, {p["id"] for p in r.data["results"]})
         self.assertNotIn(pid2, {p["id"] for p in r.data["results"]})
+
+    def test_monthly_billing_only_and_seed_plans_idempotent(self):
+        from django.core.management import call_command
+
+        r = self.submit_payment("REF-MONTHLY-2", months=2)
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("duration_months", r.data["error"]["details"])
+        r = self.submit_payment("REF-MONTHLY-1", months=1)
+        self.assertEqual(r.status_code, 201, r.data)
+
+        call_command("seed_plans", verbosity=0)
+        call_command("seed_plans", verbosity=0)
+        codes = set(Plan.objects.filter(code__in=["free", "starter", "pro", "ultra"]).values_list("code", flat=True))
+        self.assertEqual(codes, {"free", "starter", "pro", "ultra"})
+        self.assertEqual(Plan.objects.filter(code="free").count(), 1)
+        self.assertEqual(Plan.objects.filter(code="ultra").count(), 1)

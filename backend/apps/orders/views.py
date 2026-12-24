@@ -382,6 +382,8 @@ class ShippingProvidersView(APIView):
 
         store, _ = get_store_access(request, store_id, "shipping.read")
         active = dict(ShippingIntegration.objects.filter(store=store, is_active=True).values_list("provider", "is_default"))
+        modes = {p: ("mock" if (s or {}).get("mode") == "mock" else "live") for p, s in ShippingIntegration.objects.filter(store=store, is_active=True).values_list("provider", "settings")}
+        credential_keys = {p: sorted((c or {}).keys()) for p, c in ShippingIntegration.objects.filter(store=store).values_list("provider", "credentials")}
         data = []
         for code, adapter_cls in ADAPTERS.items():
             data.append({
@@ -390,6 +392,8 @@ class ShippingProvidersView(APIView):
                 "verification_status": getattr(adapter_cls, "status", "UNKNOWN"),
                 "is_configured": code in active,
                 "is_default": bool(active.get(code)),
+                "mode": modes.get(code, "live"),
+                "credential_keys": credential_keys.get(code, []),
                 "supports_cancel": bool(getattr(adapter_cls, "supports_cancel", False)),
                 "supports_webhook": bool(getattr(adapter_cls, "supports_webhooks", False)),
             })

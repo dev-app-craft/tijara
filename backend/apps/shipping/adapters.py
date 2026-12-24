@@ -282,3 +282,10 @@ def get_adapter(provider, integration=None):
     if cls is None:
         raise AdapterNotSupported("Unknown shipping provider.")
     return cls(integration)
+
+
+def adapter_for(provider, integration=None):
+    """Selects the adapter for a provider, honouring an integration's explicit mock mode."""
+    if integration is not None and (integration.settings or {}).get("mode") == "mock":
+        return MockAdapter(integration)
+    return get_adapter(provider, integration)

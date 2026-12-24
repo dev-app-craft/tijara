@@ -307,6 +307,10 @@ class ReturnsCrmFinanceTests(TijaraAPITestCase):
         self.assertEqual(k["net_revenue"], "1500.00")
         self.assertEqual(k["estimated_profit"], "600.00")
         self.assertTrue(k["estimated"])
+        costs = self.client.get(f"/api/v1/stores/{self.store_id}/product-costs", **self.auth(self.token))
+        self.assertEqual(costs.status_code, 200, costs.data)
+        product = self.client.get(f"/api/v1/stores/{self.store_id}/products/{product_id}", **self.auth(self.token))
+        self.assertEqual(costs.data[0]["product_name"], product.data["name"])
         self.assertIn("not a confirmed profit", k["profit_note"].lower())
 
         r = self.client.get(f"/api/v1/stores/{self.store_id}/reports/products?from=2026-01-01&to=2026-12-31", **self.auth(self.token))

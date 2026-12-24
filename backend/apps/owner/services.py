@@ -286,8 +286,8 @@ def create_payment_request(merchant, user, plan_code, duration_months, reference
         months = int(duration_months)
     except (TypeError, ValueError) as exc:
         raise exceptions.ValidationError({"duration_months": ["Must be an integer."]}) from exc
-    if months < 1 or months > 12:
-        raise exceptions.ValidationError({"duration_months": ["Must be between 1 and 12."]})
+    if months != 1:
+        raise exceptions.ValidationError({"duration_months": ["Monthly billing only: duration must be 1 month."]})
     reference = str(reference or "").strip()
     if len(reference) < 4 or len(reference) > 80:
         raise exceptions.ValidationError({"reference": ["A payment reference between 4 and 80 characters is required."]})
@@ -327,8 +327,8 @@ def approve_payment_request(owner_user, payment_id, mode="activate", duration_mo
     if payment.status != "pending_verification":
         raise _error(409, "payment_already_reviewed", "Payment request has already been reviewed.")
     months = int(duration_months or payment.duration_months)
-    if months < 1 or months > 12:
-        raise exceptions.ValidationError({"duration_months": ["Must be between 1 and 12."]})
+    if months != 1:
+        raise exceptions.ValidationError({"duration_months": ["Monthly billing only: duration must be 1 month."]})
     raw_code = None
     if mode == "activate":
         activate_subscription(payment.merchant, payment.plan, months, actor=owner_user, note=f"CCP payment {payment.reference}", action="ccp_activated", payment=payment)
