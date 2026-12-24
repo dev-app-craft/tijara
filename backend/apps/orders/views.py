@@ -1,6 +1,9 @@
 import os
 
-from django.db.models import Q
+from decimal import Decimal
+
+from django.db.models import Count, DecimalField, Q, Sum
+from django.db.models.functions import Coalesce
 from django.http import FileResponse
 from django.shortcuts import get_object_or_404
 from rest_framework import exceptions, status
@@ -21,30 +24,124 @@ from common.pagination import StandardCursorPagination
 def _orders_qs(store):
     return (
         Order.objects.filter(store=store)
-        .select_related("coupon", "warehouse")
+        .select_related("coupon", "warehouse", "funnel")
         .prefetch_related("items", "status_history__actor", "download_tokens", "shipments__events")
     )
+
+
+def _filter_orders(qs, params, include_status=True):
+    status_filter = params.get("status")
+    payment = params.get("payment_status")
+    execution = params.get("execution_type")
+    q = (params.get("q") or "").strip()
+    wilaya = (params.get("wilaya") or "").strip()
+    provider = (params.get("provider") or "").strip()
+    date_from = (params.get("from") or "").strip()
+    date_to = (params.get("to") or "").strip()
+    if include_status and status_filter:
+        statuses = [s.strip() for s in status_filter.split(",") if s.strip()]
+        qs = qs.filter(status__in=statuses)
+    if payment:
+        qs = qs.filter(payment_status=payment)
+    if execution:
+        qs = qs.filter(execution_type=execution)
+    if q:
+        qs = qs.filter(Q(number__icontains=q) | Q(phone__icontains=q) | Q(customer_name__icontains=q))
+    if wilaya:
+        qs = qs.filter(wilaya_code=wilaya)
+    if provider:
+        qs = qs.filter(shipments__provider=provider).distinct()
+    if date_from:
+        qs = qs.filter(created_at__date__gte=date_from)
+    if date_to:
+        qs = qs.filter(created_at__date__lte=date_to)
+    return qs
 
 
 class StoreOrderListView(APIView):
     def get(self, request, store_id):
         store, _ = get_store_access(request, store_id, "orders.read")
-        qs = _orders_qs(store)
-        status_filter = request.query_params.get("status")
-        payment = request.query_params.get("payment_status")
-        execution = request.query_params.get("execution_type")
-        q = request.query_params.get("q")
-        if status_filter:
-            qs = qs.filter(status=status_filter)
-        if payment:
-            qs = qs.filter(payment_status=payment)
-        if execution:
-            qs = qs.filter(execution_type=execution)
-        if q:
-            qs = qs.filter(Q(number__icontains=q) | Q(phone__icontains=q) | Q(customer_name__icontains=q))
+        qs = _filter_orders(_orders_qs(store), request.query_params)
         paginator = StandardCursorPagination()
         page = paginator.paginate_queryset(qs, request, view=self)
         return paginator.get_paginated_response(OrderSerializer(page, many=True).data)
+
+    def post(self, request, store_id):
+        from apps.orders.services import create_manual_order
+
+        store, _ = get_store_access(request, store_id, "orders.write")
+        order = create_manual_order(store, request.data, actor=request.user, request=request)
+        return Response(OrderSerializer(_orders_qs(store).get(pk=order.pk)).data, status=201)
+
+
+class StoreOrderOverviewView(APIView):
+    def get(self, request, store_id):
+        from datetime import date, timedelta
+
+        from django.utils import timezone
+
+        from apps.orders.models import Shipment
+
+        store, _ = get_store_access(request, store_id, "orders.read")
+        today = timezone.localdate()
+        try:
+            start = date.fromisoformat(request.query_params.get("from") or (today - timedelta(days=29)).isoformat())
+            end = date.fromisoformat(request.query_params.get("to") or today.isoformat())
+        except ValueError as exc:
+            raise exceptions.ValidationError({"from": ["Dates must be ISO YYYY-MM-DD."]}) from exc
+        if start > end:
+            raise exceptions.ValidationError({"from": ["Start date must be before end date."]})
+        qs = _filter_orders(Order.objects.filter(store=store), request.query_params, include_status=False)
+        counts = {status: 0 for status, _ in Order.STATUS_CHOICES}
+        for row in qs.values("status").annotate(n=Count("id")):
+            counts[row["status"]] = row["n"]
+        daily_rows = (
+            qs.filter(created_at__date__gte=start, created_at__date__lte=end)
+            .values("created_at__date")
+            .annotate(orders=Count("id"), sales=Coalesce(Sum("total", filter=~Q(status="cancelled")), Decimal("0.00"), output_field=DecimalField(max_digits=14, decimal_places=2)))
+            .order_by("created_at__date")
+        )
+        by_day = {row["created_at__date"]: row for row in daily_rows}
+        daily = []
+        cursor = start
+        while cursor <= end:
+            row = by_day.get(cursor)
+            daily.append({
+                "date": cursor.isoformat(),
+                "orders": row["orders"] if row else 0,
+                "sales": f"{row['sales'] if row else 0:.2f}",
+            })
+            cursor += timedelta(days=1)
+        providers = [
+            {"provider": row["shipments__provider"], "count": row["n"]}
+            for row in qs.filter(shipments__provider__isnull=False)
+            .values("shipments__provider")
+            .annotate(n=Count("id", distinct=True))
+            .order_by("-n")
+        ]
+        settled = {"delivered", "cancelled", "delivery_failed", "customer_refused", "returned"}
+        confirmed_statuses = ("confirmed", "preparing", "shipment_created", "out_for_delivery", "delivered")
+        confirmed_count = sum(counts.get(s, 0) for s in confirmed_statuses)
+        decision_pool = sum(counts.get(s, 0) for s in counts if s not in ("new", "under_review"))
+        delivered_count = counts.get("delivered", 0)
+        delivery_pool = sum(counts.get(s, 0) for s in settled)
+        cod_pending = (
+            qs.filter(execution_type="physical")
+            .exclude(status__in=settled)
+            .filter(payment_status__in=("cod_pending", "pending_verification"))
+            .aggregate(v=Sum("total"))["v"] or 0
+        )
+        return Response({
+            "status_counts": counts,
+            "total": sum(counts.values()),
+            "daily": daily,
+            "providers": providers,
+            "confirmed_count": confirmed_count,
+            "confirmation_rate": round(confirmed_count / decision_pool, 4) if decision_pool else None,
+            "delivery_rate": round(delivered_count / delivery_pool, 4) if delivery_pool else None,
+            "cod_pending_total": f"{cod_pending:.2f}",
+            "pending_shipments": counts.get("shipment_created", 0) + counts.get("out_for_delivery", 0),
+        })
 
 
 class StoreOrderDetailView(APIView):

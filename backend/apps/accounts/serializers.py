@@ -7,8 +7,8 @@ from common.access import ROLE_CHOICES
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ["id", "email", "full_name"]
-        read_only_fields = ["id", "email"]
+        fields = ["id", "email", "full_name", "is_superuser"]
+        read_only_fields = ["id", "email", "is_superuser"]
 
 
 class RegisterSerializer(serializers.Serializer):

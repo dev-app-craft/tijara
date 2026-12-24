@@ -34,6 +34,7 @@ INSTALLED_APPS = [
     "apps.marketing",
     "apps.owner",
     "apps.storefront",
+    "apps.funnels",
 ]
 
 MIDDLEWARE = [

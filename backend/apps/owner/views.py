@@ -38,7 +38,8 @@ def _subscription_data(sub):
 
 def _payment_data(p):
     return {
-        "id": p.id, "merchant": p.merchant_id, "plan": p.plan.code, "duration_months": p.duration_months,
+        "id": p.id, "merchant": p.merchant_id, "merchant_name": p.merchant.name if p.merchant_id else None,
+        "plan": p.plan.code, "plan_name": p.plan.name, "duration_months": p.duration_months,
         "reference": p.reference, "amount": str(p.amount), "status": p.status,
         "receipt_url": p.receipt_file.url if p.receipt_file else None, "receipt_sha256": p.receipt_sha256,
         "whatsapp_sent_at": _dt(p.whatsapp_sent_at), "reviewed_by": p.reviewed_by_id,

@@ -1,488 +1,1019 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "react-router-dom";
 import {
-  ArrowDown, ArrowUp, Check, Eye, Globe, History, LayoutTemplate, Palette, Plus, Rocket,
-  Save, Trash2, Undo2, X, Upload,
+  ArrowRight, CheckCircle2, Copy, Eye, Globe, Info, LayoutTemplate, Link2, Palette, Pencil, Plus,
+  RefreshCw, RotateCcw, Search, ShoppingBag, Trash2, TrendingUp,
 } from "lucide-react";
 import { api, errorMessage } from "../lib/api";
-import BlockRenderer, { BLOCK_TYPES, type Block, type Tokens } from "../components/BlockRenderer";
+import FunnelBuilder from "../components/FunnelBuilder";
+import {
+  DEFAULT_THEME, THEME_FONTS, THEME_RADII, isHexColor, normalizeTheme, type ThemeConfig, type ThemeRadius,
+} from "../lib/funnelTheme";
+import { useI18n } from "../lib/i18n";
+import { useAuth } from "../lib/auth";
+import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, Field, Modal, PageHeader, SkeletonRows, StatusBadge, TableWrap, Toggle, useToast } from "../components/ui";
+import StorefrontDesign from "./StorefrontDesign";
 
-type Template = { code: string; name: string; name_ar: string; description: string; description_ar?: string; tokens: Tokens };
-
-const TEMPLATE_DESCRIPTION_AR: Record<string, string> = {
-  premium_luxury: "لوحة داكنة أنيقة، عناوين بخط كلاسيكي، ومسافات واسعة.",
-  modern_minimal: "خلفية بيضاء، خطوط سوداء، وتفاصيل خفيفة.",
-  high_conversion: "ألوان بارزة للأزرار، كتل إلحاح، وإثبات اجتماعي في المقدمة.",
-  modern_store: "واجهة متجر متوازنة بلمسات خضراء.",
-  hybrid: "متجر مع أقسام صفحة هبوط في صفحة واحدة.",
-};
-type Page = {
-  id: number; slug: string; title: string; kind: string; status: string;
-  draft_content: { blocks: Block[] }; draft_settings: Record<string, any>;
-  custom_html: string; custom_css: string; product: number | null; variant_id: string; offer_code: string;
-  published_version: number | null; pending_version: number | null; publish_requested_at: string | null; published_at: string | null;
-};
-type Product = { id: number; name: string; slug: string };
-type Design = { template: string; tokens: Tokens; auto_publish: boolean; templates?: Template[] };
-
-const TABS = [
-  { key: "design", label: "التصميم", icon: Palette },
-  { key: "pages", label: "الصفحات والـ Funnel", icon: LayoutTemplate },
-  { key: "domains", label: "النطاقات", icon: Globe },
-] as const;
-
-function itemsToText(block: Block): string {
-  const items = (block.props.items as any[]) || [];
-  return items.map((it) => (typeof it === "string" ? it : it.question ?? it.title ?? it.text ?? "")).join("\n");
+function WipBadge({ label = "قيد التطوير" }: { label?: string }) {
+  return <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold" style={{ background: "#FEF3C7", color: "#92400E" }}>{label}</span>;
 }
-function textToItems(block: Block, text: string) {
-  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
-  if (block.type === "faq") return lines.map((l, i) => ({ question: l, answer: ((block.props.items as any[])?.[i]?.answer) || "" }));
-  if (block.type === "shipping_info") return lines;
-  return lines.map((l, i) => ({ title: l, description: ((block.props.items as any[])?.[i]?.description) || "" }));
+
+type ProductRef = { id: number; name: string; slug: string; price: string; image: string };
+type Product = { id: number; name: string; price: string };
+type Funnel = {
+  id: number;
+  store: number;
+  store_slug: string;
+  product: ProductRef | null;
+  product_name: string;
+  title: string;
+  slug: string;
+  status: "draft" | "published";
+  sales_config: SalesConfig;
+  page_config: PageConfig;
+  theme_config?: Partial<ThemeConfig>;
+  custom_css?: string;
+  blocks: { id?: string; type: string; props: Record<string, unknown> }[];
+  thank_you_blocks: { id?: string; type: string; props: Record<string, unknown> }[];
+  visits_count: number;
+  orders_count: number;
+  confirmed_orders_count: number;
+  conversion_rate: number;
+  public_path: string;
+  published_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+type Offer = {
+  title: string;
+  quantity: number;
+  price: number | string | null;
+  compare_at_price: number | string | null;
+  badge: string;
+  free_shipping: boolean;
+  is_default: boolean;
+  note: string;
+};
+
+type SalesConfig = {
+  pricing?: { mode?: "product" | "custom"; price?: number | string | null; compare_at_price?: number | string | null; note?: string };
+  offers?: Offer[];
+  cross_sell_product_id?: number | null;
+  exit_intent?: { enabled?: boolean; title?: string; body?: string; offer_text?: string; coupon_code?: string; discount_percent?: number | string | null };
+  shipping?: { mode?: "store" | "custom"; cost?: number | string | null; free_threshold?: number | string | null; home_cost?: number | string | null; stopdesk_cost?: number | string | null; note?: string };
+};
+
+type PageConfig = {
+  meta_pixel?: { id?: string };
+  tiktok_pixel?: { id?: string };
+  ga4?: { measurement_id?: string };
+  google_sheets?: { enabled?: boolean; sheet_url?: string; webhook_url?: string };
+  spam_protection?: { honeypot?: boolean; min_seconds?: number; rate_limit_per_minute?: number };
+  seo?: { title?: string; description?: string; og_image?: string };
+};
+
+const EMPTY_SALES: SalesConfig = {
+  pricing: { mode: "product", price: null, compare_at_price: null, note: "" },
+  offers: [],
+  cross_sell_product_id: null,
+  exit_intent: { enabled: false, title: "", body: "", offer_text: "", coupon_code: "", discount_percent: null },
+  shipping: { mode: "store", cost: null, free_threshold: null, home_cost: null, stopdesk_cost: null, note: "" },
+};
+
+const EMPTY_PAGE: PageConfig = {
+  meta_pixel: { id: "" },
+  tiktok_pixel: { id: "" },
+  ga4: { measurement_id: "" },
+  google_sheets: { enabled: false, sheet_url: "", webhook_url: "" },
+  spam_protection: { honeypot: true, min_seconds: 2, rate_limit_per_minute: 30 },
+  seo: { title: "", description: "", og_image: "" },
+};
+
+function normalizeSales(raw: SalesConfig | undefined): Required<SalesConfig> {
+  const base = EMPTY_SALES as Required<SalesConfig>;
+  return {
+    pricing: { ...base.pricing, ...(raw?.pricing || {}) },
+    offers: (raw?.offers || []).map((o) => ({
+      title: o.title || "", quantity: o.quantity || 1, price: o.price ?? "", compare_at_price: o.compare_at_price ?? "",
+      badge: o.badge || "", free_shipping: Boolean(o.free_shipping), is_default: Boolean(o.is_default), note: o.note || "",
+    })),
+    cross_sell_product_id: raw?.cross_sell_product_id ?? null,
+    exit_intent: { ...base.exit_intent, ...(raw?.exit_intent || {}) },
+    shipping: { ...base.shipping, ...(raw?.shipping || {}) },
+  };
+}
+
+function normalizePage(raw: PageConfig | undefined): Required<PageConfig> & Record<string, any> {
+  const base = EMPTY_PAGE as Required<PageConfig>;
+  return {
+    meta_pixel: { ...base.meta_pixel, ...(raw?.meta_pixel || {}) },
+    tiktok_pixel: { ...base.tiktok_pixel, ...(raw?.tiktok_pixel || {}) },
+    ga4: { ...base.ga4, ...(raw?.ga4 || {}) },
+    google_sheets: { ...base.google_sheets, ...(raw?.google_sheets || {}) },
+    spam_protection: { ...base.spam_protection, ...(raw?.spam_protection || {}) },
+    seo: { ...base.seo, ...(raw?.seo || {}) },
+  };
+}
+
+function numOrNull(v: number | string | null | undefined) {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
+function productImageFrom(f: Funnel) {
+  return f.product?.image || "";
+}
+
+function formatPrice(value: string | number | null | undefined, currency: string) {
+  if (value === null || value === undefined || value === "") return "—";
+  const n = Number(value);
+  if (!Number.isFinite(n)) return "—";
+  return `${n.toLocaleString("fr-DZ")} ${currency}`;
 }
 
 export default function Studio() {
   const { storeId } = useParams();
-  const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("design");
-  const [design, setDesign] = useState<Design | null>(null);
-  const [pages, setPages] = useState<Page[]>([]);
+  const { stores } = useAuth();
+  return <StudioInner key={storeId} storeId={Number(storeId)} storeSlug={stores.find((s) => s.id === Number(storeId))?.slug || ""} />;
+}
+
+function StudioInner({ storeId, storeSlug }: { storeId: number; storeSlug: string }) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const [section, setSection] = useState<"funnels" | "design">("funnels");
+  const [funnels, setFunnels] = useState<Funnel[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
-  const [domains, setDomains] = useState<{ subdomain: string; domains: any[] } | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [active, setActive] = useState<Page | null>(null);
-  const [blocks, setBlocks] = useState<Block[]>([]);
-  const [selected, setSelected] = useState<string | null>(null);
-  const [versions, setVersions] = useState<any[]>([]);
-  const [newDomain, setNewDomain] = useState("");
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState("");
+  const [newTitle, setNewTitle] = useState("");
+  const [newSlug, setNewSlug] = useState("");
+  const [newProduct, setNewProduct] = useState("");
+  const [editingId, setEditingId] = useState<number | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Funnel | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
-  const base = `/api/v1/stores/${storeId}/storefront`;
+  const base = `/api/v1/stores/${storeId}/funnels`;
 
-  async function loadAll() {
+  const loadFunnels = useCallback(async () => {
+    setLoading(true);
     try {
-      const [d, p, pr, dm] = await Promise.all([
-        api<Design>(`${base}/design`),
-        api<Page[]>(`${base}/pages`),
-        api<any>(`/api/v1/stores/${storeId}/products`).catch(() => ({ results: [] })),
-        api<{ subdomain: string; domains: any[] }>(`${base}/domains`),
-      ]);
-      setDesign(d);
-      setPages(p);
-      setProducts(Array.isArray(pr) ? pr : pr.results || []);
-      setDomains(dm);
+      const data = await api<Funnel[]>(base);
+      setFunnels(Array.isArray(data) ? data : []);
+      setError("");
     } catch (e) {
       setError(errorMessage(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [base]);
+
+  useEffect(() => {
+    void loadFunnels();
+    api<any>(`/api/v1/stores/${storeId}/products`).then((r) => setProducts(Array.isArray(r) ? r : r.results || [])).catch(() => setProducts([]));
+  }, [loadFunnels, storeId]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return funnels.filter((f) => {
+      if (statusFilter !== "all" && f.status !== statusFilter) return false;
+      if (!q) return true;
+      return (f.title || "").toLowerCase().includes(q) || (f.slug || "").toLowerCase().includes(q) || (f.product_name || "").toLowerCase().includes(q);
+    });
+  }, [funnels, search, statusFilter]);
+
+  const counts = useMemo(() => ({
+    all: funnels.length,
+    published: funnels.filter((f) => f.status === "published").length,
+    draft: funnels.filter((f) => f.status === "draft").length,
+  }), [funnels]);
+
+  function openCreate() {
+    setNewTitle("");
+    setNewSlug("");
+    setNewProduct("");
+    setCreateError("");
+    setCreateOpen(true);
+  }
+
+  async function submitCreate() {
+    if (!newTitle.trim()) {
+      setCreateError("العنوان مطلوب.");
+      return;
+    }
+    setCreating(true);
+    setCreateError("");
+    try {
+      const created = await api<Funnel>(base, {
+        method: "POST",
+        json: { title: newTitle.trim(), slug: newSlug.trim() || undefined, product: newProduct ? Number(newProduct) : null },
+      });
+      setFunnels((prev) => [created, ...prev]);
+      setCreateOpen(false);
+      toast.push("success", "تم إنشاء الفانل.");
+      setEditingId(created.id);
+    } catch (e) {
+      setCreateError(errorMessage(e));
+    } finally {
+      setCreating(false);
     }
   }
 
-  useEffect(() => {
-    void loadAll();
-  }, [storeId]);
+  async function deleteFunnel() {
+    if (!deleteTarget) return;
+    setDeleting(true);
+    try {
+      await api(`${base}/${deleteTarget.id}`, { method: "DELETE" });
+      setFunnels((prev) => prev.filter((f) => f.id !== deleteTarget.id));
+      toast.push("success", "تم حذف الفانل.");
+      setDeleteTarget(null);
+    } catch (e) {
+      toast.push("error", errorMessage(e));
+    } finally {
+      setDeleting(false);
+    }
+  }
 
-  function flash(msg: string) {
-    setNotice(msg);
-    setError("");
-    setTimeout(() => setNotice(""), 2500);
+  async function copyLink(f: Funnel) {
+    const url = `${window.location.origin}/s/${f.store_slug || storeSlug}/p/${f.slug}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.push("success", "تم نسخ رابط الفانل.");
+    } catch {
+      toast.push("error", "تعذّر النسخ؛ انسخ الرابط يدوياً: " + url);
+    }
+  }
+
+  const editing = editingId ? funnels.find((f) => f.id === editingId) || null : null;
+
+  if (section === "design") {
+    return (
+      <div>
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <Button size="sm" icon={ArrowRight} onClick={() => setSection("funnels")}>العودة إلى الفانلات</Button>
+          <span className="text-xs" style={{ color: "var(--tj-text-muted)" }}>تصميم المتجر والصفحات والنطاقات</span>
+        </div>
+        <StorefrontDesign />
+      </div>
+    );
+  }
+
+  if (editing) {
+    return (
+      <FunnelEditor
+        funnel={editing}
+        products={products}
+        storeSlug={storeSlug || editing.store_slug}
+        onBack={() => setEditingId(null)}
+        onUpdated={(f) => {
+          setFunnels((prev) => prev.map((item) => (item.id === f.id ? f : item)));
+        }}
+        onRefresh={loadFunnels}
+      />
+    );
+  }
+
+  return (
+    <div>
+      <PageHeader
+        title="Funnel Studio"
+        subtitle="قوائم فانلات مخصّصة لكل منتج مع الزيارات والطلبات ونسبة التحويل الحقيقية."
+        actions={(
+          <>
+            <Button icon={LayoutTemplate} onClick={() => setSection("design")}>تصميم المتجر</Button>
+            <Button icon={RefreshCw} onClick={() => void loadFunnels()} aria-label="تحديث القائمة" />
+            <Button variant="primary" icon={Plus} onClick={openCreate}>إضافة فانل</Button>
+          </>
+        )}
+      />
+
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <Card padded={false} className="p-4">
+          <p className="text-xs font-semibold" style={{ color: "var(--tj-text-muted)" }}>إجمالي الفانلات</p>
+          <p className="mt-1 text-2xl font-extrabold tabular-nums" style={{ color: "var(--tj-text)" }}>{counts.all}</p>
+        </Card>
+        <Card padded={false} className="p-4">
+          <p className="text-xs font-semibold" style={{ color: "var(--tj-text-muted)" }}>منشورة</p>
+          <p className="mt-1 text-2xl font-extrabold tabular-nums" style={{ color: "var(--tj-success)" }}>{counts.published}</p>
+        </Card>
+        <Card padded={false} className="p-4">
+          <p className="text-xs font-semibold" style={{ color: "var(--tj-text-muted)" }}>مسودات</p>
+          <p className="mt-1 text-2xl font-extrabold tabular-nums" style={{ color: "var(--tj-warning)" }}>{counts.draft}</p>
+        </Card>
+      </div>
+
+      <div className="tj-card mb-4 flex flex-col gap-3 p-3 sm:flex-row sm:items-center">
+        <div className="relative min-w-0 flex-1">
+          <Search size={16} className="pointer-events-none absolute top-1/2 -translate-y-1/2" style={{ insetInlineStart: 12, color: "var(--tj-text-muted)" }} aria-hidden="true" />
+          <input
+            className="tj-input min-w-0 w-full ps-10"
+            placeholder="ابحث بالعنوان أو الرابط أو المنتج…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            aria-label="بحث في الفانلات"
+          />
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {([["all", "الكل"], ["published", "منشور"], ["draft", "مسودة"]] as const).map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setStatusFilter(value)}
+              className="tj-btn tj-btn-sm"
+              style={statusFilter === value ? { background: "var(--tj-accent-soft)", color: "var(--tj-accent)", borderColor: "var(--tj-accent)" } : undefined}
+            >
+              {label}
+              <span className="ms-1 text-xs opacity-70">{counts[value]}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {error ? <ErrorState message={error} onRetry={() => void loadFunnels()} /> : null}
+
+      {loading ? (
+        <Card><SkeletonRows rows={5} cols={6} /></Card>
+      ) : filtered.length === 0 && !error ? (
+        <Card>
+          <EmptyState
+            icon={LayoutTemplate}
+            title={funnels.length === 0 ? "لا توجد فانلات بعد" : "لا توجد نتائج"}
+            body={funnels.length === 0 ? "أنشئ أول فانل لمنتج وابدأ بجمع الزيارات والطلبات." : "جرّب تغيير البحث أو الفلتر."}
+            action={funnels.length === 0 ? <Button variant="primary" icon={Plus} onClick={openCreate}>إضافة فانل</Button> : undefined}
+          />
+        </Card>
+      ) : (
+        <>
+          <div className="hidden md:block">
+            <TableWrap>
+              <table className="w-full min-w-[900px] text-sm">
+                <thead>
+                  <tr className="text-start text-xs font-semibold" style={{ color: "var(--tj-text-muted)" }}>
+                    <th className="px-3 py-3 text-start">الفانل</th>
+                    <th className="px-3 py-3 text-start">المنتج</th>
+                    <th className="px-3 py-3 text-start">السعر</th>
+                    <th className="px-3 py-3 text-start">الزيارات</th>
+                    <th className="px-3 py-3 text-start">الطلبات / التحويل</th>
+                    <th className="px-3 py-3 text-start">تم التأكيد</th>
+                    <th className="px-3 py-3 text-end">الإجراءات</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((f) => (
+                    <tr key={f.id} className="border-t" style={{ borderColor: "var(--tj-border)" }}>
+                      <td className="px-3 py-3">
+                        <div className="flex items-center gap-3">
+                          {productImageFrom(f) ? (
+                            <img src={productImageFrom(f)} alt="" className="h-11 w-11 shrink-0 rounded-lg object-cover" style={{ border: "1px solid var(--tj-border)" }} />
+                          ) : (
+                            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg" style={{ background: "var(--tj-accent-soft)", color: "var(--tj-accent)" }}>
+                              <LayoutTemplate size={18} aria-hidden="true" />
+                            </span>
+                          )}
+                          <div className="min-w-0">
+                            <button type="button" className="block max-w-[220px] truncate text-start font-semibold hover:underline" style={{ color: "var(--tj-text)" }} onClick={() => setEditingId(f.id)}>
+                              {f.title}
+                            </button>
+                            <div className="mt-0.5 flex items-center gap-1.5">
+                              <span className="truncate text-xs" dir="ltr" style={{ color: "var(--tj-text-muted)", maxWidth: 190 }}>/{f.slug}</span>
+                              <StatusBadge status={f.status} label={f.status === "published" ? "منشور" : "مسودة"} />
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-3 py-3">
+                        <span className="block max-w-[160px] truncate" style={{ color: "var(--tj-text-secondary)" }}>{f.product_name || "—"}</span>
+                      </td>
+                      <td className="px-3 py-3 tabular-nums" style={{ color: "var(--tj-text)" }}>{formatPrice(f.product?.price, "دج")}</td>
+                      <td className="px-3 py-3 tabular-nums" style={{ color: "var(--tj-text)" }}>{f.visits_count}</td>
+                      <td className="px-3 py-3">
+                        <div className="flex items-center gap-2">
+                          <span className="tabular-nums font-semibold" style={{ color: "var(--tj-text)" }}>{f.orders_count}</span>
+                          <Badge tone={f.conversion_rate > 0 ? "info" : "neutral"}>{f.conversion_rate}%</Badge>
+                        </div>
+                      </td>
+                      <td className="px-3 py-3 tabular-nums" style={{ color: f.confirmed_orders_count > 0 ? "var(--tj-success)" : "var(--tj-text-muted)" }}>{f.confirmed_orders_count}</td>
+                      <td className="px-3 py-3">
+                        <div className="flex items-center justify-end gap-1">
+                          <Button size="sm" variant="ghost" icon={Pencil} onClick={() => setEditingId(f.id)} aria-label="تعديل">تعديل</Button>
+                          <Button size="sm" variant="ghost" icon={Eye} onClick={() => window.open(`/s/${f.store_slug || storeSlug}/p/${f.slug}?preview=1`, "_blank", "noopener")} aria-label="معاينة الصفحة" />
+                          <Button size="sm" variant="ghost" icon={Copy} onClick={() => void copyLink(f)} aria-label="نسخ الرابط" />
+                          <Button size="sm" variant="ghost" icon={Trash2} onClick={() => setDeleteTarget(f)} aria-label="حذف" />
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableWrap>
+          </div>
+
+          <div className="grid gap-3 md:hidden">
+            {filtered.map((f) => (
+              <Card key={f.id} className="min-w-0">
+                <div className="flex items-start gap-3">
+                  {productImageFrom(f) ? (
+                    <img src={productImageFrom(f)} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" style={{ border: "1px solid var(--tj-border)" }} />
+                  ) : (
+                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg" style={{ background: "var(--tj-accent-soft)", color: "var(--tj-accent)" }}>
+                      <LayoutTemplate size={20} aria-hidden="true" />
+                    </span>
+                  )}
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-start justify-between gap-2">
+                      <button type="button" className="truncate text-start font-bold" style={{ color: "var(--tj-text)" }} onClick={() => setEditingId(f.id)}>{f.title}</button>
+                      <StatusBadge status={f.status} label={f.status === "published" ? "منشور" : "مسودة"} />
+                    </div>
+                    <p className="truncate text-xs" dir="ltr" style={{ color: "var(--tj-text-muted)" }}>/{f.slug}</p>
+                    <p className="mt-1 truncate text-xs" style={{ color: "var(--tj-text-secondary)" }}>{f.product_name || "بدون منتج"} · {formatPrice(f.product?.price, "دج")}</p>
+                  </div>
+                </div>
+                <div className="mt-3 grid grid-cols-3 gap-2 rounded-xl p-2.5 text-center" style={{ background: "var(--tj-surface)" }}>
+                  <div><p className="text-[11px]" style={{ color: "var(--tj-text-muted)" }}>الزيارات</p><p className="text-sm font-bold tabular-nums">{f.visits_count}</p></div>
+                  <div><p className="text-[11px]" style={{ color: "var(--tj-text-muted)" }}>الطلبات</p><p className="text-sm font-bold tabular-nums">{f.orders_count} · {f.conversion_rate}%</p></div>
+                  <div><p className="text-[11px]" style={{ color: "var(--tj-text-muted)" }}>تم التأكيد</p><p className="text-sm font-bold tabular-nums" style={{ color: "var(--tj-success)" }}>{f.confirmed_orders_count}</p></div>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                  <Button size="sm" icon={Pencil} onClick={() => setEditingId(f.id)}>تعديل</Button>
+                  <Button size="sm" icon={Eye} onClick={() => window.open(`/s/${f.store_slug || storeSlug}/p/${f.slug}?preview=1`, "_blank", "noopener")}>معاينة الصفحة</Button>
+                  <Button size="sm" icon={Copy} onClick={() => void copyLink(f)}>نسخ الرابط</Button>
+                  <Button size="sm" variant="danger" icon={Trash2} onClick={() => setDeleteTarget(f)}>حذف</Button>
+                </div>
+              </Card>
+            ))}
+          </div>
+        </>
+      )}
+
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="إضافة فانل جديد"
+        size="sm"
+        footer={<><Button onClick={() => setCreateOpen(false)}>{t("common.cancel")}</Button><Button variant="primary" loading={creating} onClick={() => void submitCreate()}>إنشاء وفتح المحرر</Button></>}
+      >
+        <div className="space-y-3">
+          <Field label="المنتج" hint="اختياري؛ يمكن ربط الفانل بمنتج من المتجر.">
+            <select className="tj-select w-full" value={newProduct} onChange={(e) => setNewProduct(e.target.value)}>
+              <option value="">بدون منتج</option>
+              {products.map((p) => <option key={p.id} value={p.id}>{p.name} — {formatPrice(p.price, "دج")}</option>)}
+            </select>
+          </Field>
+          <Field label="عنوان الفانل" required>
+            <input className="tj-input w-full" value={newTitle} onChange={(e) => setNewTitle(e.target.value)} placeholder="مثال: عرض الساعة الذكية" maxLength={200} />
+          </Field>
+          <Field label="الرابط (slug)" hint="اتركه فارغاً ليُولَّد تلقائياً من العنوان.">
+            <input className="tj-input w-full" dir="ltr" value={newSlug} onChange={(e) => setNewSlug(e.target.value)} placeholder="watch-offer" maxLength={100} />
+          </Field>
+          {createError ? <p className="text-xs font-medium" style={{ color: "var(--tj-danger)" }}>{createError}</p> : null}
+        </div>
+      </Modal>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => void deleteFunnel()}
+        title="حذف الفانل"
+        body={deleteTarget ? `سيتم حذف «${deleteTarget.title}» نهائياً مع سجل زياراته.` : ""}
+        confirmLabel="حذف"
+        danger
+        loading={deleting}
+      />
+    </div>
+  );
+}
+
+const THEME_COLOR_FIELDS: { key: "primary_color" | "cta_color" | "bg_color" | "text_color"; label: string; hint: string }[] = [
+  { key: "primary_color", label: "اللون الأساسي (الهوية)", hint: "العناوين، الأسعار والأيقونات." },
+  { key: "cta_color", label: "لون أزرار الشراء", hint: "زر «اشتر الآن» والزر العائم." },
+  { key: "bg_color", label: "خلفية الصفحة", hint: "عادةً الأبيض." },
+  { key: "text_color", label: "لون النصوص", hint: "النصوص الأساسية." },
+];
+
+function FunnelEditor({
+  funnel, products, storeSlug, onBack, onUpdated, onRefresh,
+}: {
+  funnel: Funnel;
+  products: Product[];
+  storeSlug: string;
+  onBack: () => void;
+  onUpdated: (f: Funnel) => void;
+  onRefresh: () => Promise<void>;
+}) {
+  const toast = useToast();
+  const [tab, setTab] = useState("info");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [title, setTitle] = useState(funnel.title);
+  const [slug, setSlug] = useState(funnel.slug);
+  const [productId, setProductId] = useState(funnel.product?.id ? String(funnel.product.id) : "");
+  const [sales, setSales] = useState<Required<SalesConfig>>(() => normalizeSales(funnel.sales_config));
+  const [pageConfig, setPageConfig] = useState(() => normalizePage(funnel.page_config));
+  const [theme, setTheme] = useState<ThemeConfig>(() => normalizeTheme(funnel.theme_config));
+  const [customCss, setCustomCss] = useState(funnel.custom_css || "");
+  const [themeDirty, setThemeDirty] = useState(false);
+
+  useEffect(() => {
+    setTitle(funnel.title);
+    setSlug(funnel.slug);
+    setProductId(funnel.product?.id ? String(funnel.product.id) : "");
+    setSales(normalizeSales(funnel.sales_config));
+    setPageConfig(normalizePage(funnel.page_config));
+  }, [funnel]);
+
+  useEffect(() => {
+    setTheme(normalizeTheme(funnel.theme_config));
+    setCustomCss(funnel.custom_css || "");
+    setThemeDirty(false);
+  }, [funnel.id]);
+
+  function updateTheme(patch: Partial<ThemeConfig>) {
+    setTheme((prev) => ({ ...prev, ...patch }));
+    setThemeDirty(true);
   }
 
   async function saveDesign() {
-    if (!design) return;
-    setBusy(true);
+    const clean = normalizeTheme(theme);
+    setTheme(clean);
+    setThemeDirty(false);
+    await patch({ theme_config: clean, custom_css: customCss }, "تم حفظ تصميم الصفحة.");
+  }
+
+  async function patch(payload: Record<string, unknown>, successText: string) {
+    setSaving(true);
+    setError("");
     try {
-      const d = await api<Design>(`${base}/design`, { method: "PATCH", json: { template: design.template, tokens: design.tokens, auto_publish: design.auto_publish } });
-      setDesign({ ...d, templates: design.templates });
-      flash("تم حفظ التصميم");
+      const updated = await api<Funnel>(`/api/v1/stores/${funnel.store}/funnels/${funnel.id}`, { method: "PATCH", json: payload });
+      onUpdated(updated);
+      toast.push("success", successText);
     } catch (e) {
       setError(errorMessage(e));
+      toast.push("error", errorMessage(e));
     } finally {
-      setBusy(false);
+      setSaving(false);
     }
   }
 
-  async function switchTemplate(code: string) {
-    if (!design) return;
+  async function saveInfo() {
+    await patch({ title: title.trim(), slug: slug.trim(), product: productId ? Number(productId) : null }, "تم حفظ معلومات الفانل.");
+  }
+
+  async function togglePublish() {
+    const action = funnel.status === "published" ? "unpublish" : "publish";
+    setSaving(true);
+    setError("");
     try {
-      const d = await api<Design>(`${base}/design`, { method: "PATCH", json: { template: code } });
-      setDesign({ ...d, templates: design.templates });
-      flash("تم تبديل القالب مع الحفاظ على المحتوى والطلبات");
+      const updated = await api<Funnel>(`/api/v1/stores/${funnel.store}/funnels/${funnel.id}/${action}`, { method: "POST", json: {} });
+      onUpdated(updated);
+      toast.push("success", action === "publish" ? "تم نشر الفانل." : "تم إلغاء النشر.");
+      if (action === "publish") await onRefresh();
     } catch (e) {
       setError(errorMessage(e));
-    }
-  }
-
-  function openPage(p: Page) {
-    setActive({ ...p });
-    setBlocks(p.draft_content?.blocks || []);
-    setSelected(null);
-    setVersionList(p.id);
-  }
-
-  async function setVersionList(pageId: number) {
-    try {
-      const v = await api<any[]>(`${base}/pages/${pageId}/versions`);
-      setVersions(v);
-    } catch {
-      setVersions([]);
-    }
-  }
-
-  async function createPage() {
-    try {
-      const p = await api<Page>(`${base}/pages`, { method: "POST", json: { title: "صفحة هبوط جديدة", kind: "landing", content: { blocks: [] } } });
-      setPages((prev) => [p, ...prev]);
-      openPage(p);
-      flash("تم إنشاء الصفحة");
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  }
-
-  async function saveDraft() {
-    if (!active) return;
-    setBusy(true);
-    try {
-      const p = await api<Page>(`${base}/pages/${active.id}`, {
-        method: "PATCH",
-        json: {
-          title: active.title, slug: active.slug, kind: active.kind, product: active.product || null,
-          content: { blocks }, settings: active.draft_settings || {},
-          custom_html: active.custom_html, custom_css: active.custom_css,
-        },
-      });
-      setActive(p);
-      setPages((prev) => prev.map((x) => (x.id === p.id ? p : x)));
-      await setVersionList(p.id);
-      flash(`تم حفظ المسودة (إصدار ${p.published_version ?? "جديد"} محفوظ في السجل)`);
-    } catch (e) {
-      setError(errorMessage(e));
+      toast.push("error", errorMessage(e));
     } finally {
-      setBusy(false);
+      setSaving(false);
     }
   }
 
-  async function publish() {
-    if (!active) return;
-    try {
-      const p = await api<Page>(`${base}/pages/${active.id}/publish`, { method: "POST", json: {} });
-      setActive(p);
-      setPages((prev) => prev.map((x) => (x.id === p.id ? p : x)));
-      flash((p as any).approval_required ? "أُرسل طلب النشر بانتظار موافقة المالك" : "نُشرت الصفحة");
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  }
-  async function approve() {
-    if (!active) return;
-    try {
-      const p = await api<Page>(`${base}/pages/${active.id}/approve-publish`, { method: "POST", json: {} });
-      setActive(p);
-      setPages((prev) => prev.map((x) => (x.id === p.id ? p : x)));
-      flash("تمت الموافقة والنشر");
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  }
-  async function unpublish() {
-    if (!active) return;
-    try {
-      const p = await api<Page>(`${base}/pages/${active.id}/unpublish`, { method: "POST", json: {} });
-      setActive(p);
-      setPages((prev) => prev.map((x) => (x.id === p.id ? p : x)));
-      flash("أُلغِي نشر الصفحة");
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  }
-  async function rollback(version: number) {
-    if (!active) return;
-    try {
-      const p = await api<Page>(`${base}/pages/${active.id}/rollback`, { method: "POST", json: { version } });
-      setActive(p);
-      setPages((prev) => prev.map((x) => (x.id === p.id ? p : x)));
-      flash("تمت الاستعادة من السجل");
-    } catch (e) {
-      setError(errorMessage(e));
-    }
+  function salesPayload(): SalesConfig {
+    return {
+      pricing: { mode: sales.pricing.mode || "product", price: numOrNull(sales.pricing.price), compare_at_price: numOrNull(sales.pricing.compare_at_price), note: sales.pricing.note || "" },
+      offers: (sales.offers || []).map((o) => ({
+        title: o.title || "", quantity: Number(o.quantity) || 1, price: numOrNull(o.price), compare_at_price: numOrNull(o.compare_at_price),
+        badge: o.badge || "", free_shipping: Boolean(o.free_shipping), is_default: Boolean(o.is_default), note: o.note || "",
+      })),
+      cross_sell_product_id: sales.cross_sell_product_id ? Number(sales.cross_sell_product_id) : null,
+      exit_intent: {
+        enabled: Boolean(sales.exit_intent.enabled), title: sales.exit_intent.title || "", body: sales.exit_intent.body || "",
+        offer_text: sales.exit_intent.offer_text || "", coupon_code: sales.exit_intent.coupon_code || "",
+        discount_percent: numOrNull(sales.exit_intent.discount_percent),
+      },
+      shipping: {
+        mode: sales.shipping.mode || "store", cost: numOrNull(sales.shipping.cost), free_threshold: numOrNull(sales.shipping.free_threshold),
+        home_cost: numOrNull(sales.shipping.home_cost), stopdesk_cost: numOrNull(sales.shipping.stopdesk_cost), note: sales.shipping.note || "",
+      },
+    };
   }
 
-  function addBlock(type: string) {
-    const def = BLOCK_TYPES.find((b) => b.type === type);
-    const props: Record<string, any> = {};
-    if (type === "hero") Object.assign(props, { heading: "عنوان جذاب", subheading: "وصف مختصر للمنتج أو العرض" });
-    if (type === "heading") props.text = "عنوان القسم";
-    if (type === "text") props.html = "<p>اكتب النص هنا…</p>";
-    if (type === "cta") props.label = "اشترِ الآن";
-    if (type === "features") props.items = [{ title: "جودة مضمونة", description: "" }, { title: "توصيل سريع", description: "" }];
-    if (type === "faq") props.items = [{ question: "ما مدة التوصيل؟", answer: "خلال 48 ساعة" }];
-    if (type === "shipping_info") props.items = ["توصيل إلى 58 ولاية", "الدفع عند الاستلام"];
-    const id = `b${Date.now().toString(36)}`;
-    setBlocks((prev) => [...prev, { id, type, props }]);
-    setSelected(id);
-    void def;
-  }
-  function updateBlock(id: string, key: string, value: any) {
-    setBlocks((prev) => prev.map((b) => (b.id === id ? { ...b, props: { ...b.props, [key]: value } } : b)));
-  }
-  function moveBlock(idx: number, dir: -1 | 1) {
-    setBlocks((prev) => {
-      const next = [...prev];
-      const j = idx + dir;
-      if (j < 0 || j >= next.length) return prev;
-      [next[idx], next[j]] = [next[j], next[idx]];
-      return next;
-    });
-  }
-  function removeBlock(idx: number) {
-    setBlocks((prev) => prev.filter((_, i) => i !== idx));
+  async function saveSales() {
+    await patch({ sales_config: salesPayload() }, "تم حفظ إعدادات البيع.");
   }
 
-  const selectedBlock = useMemo(() => blocks.find((b) => (b.id || "") === selected) || null, [blocks, selected]);
-  const selectedDef = selectedBlock ? BLOCK_TYPES.find((b) => b.type === selectedBlock.type) : null;
-
-  async function addDomain() {
-    try {
-      await api(`${base}/domains`, { method: "POST", json: { hostname: newDomain } });
-      setNewDomain("");
-      await loadAll();
-      flash("أُضيف النطاق (بانتظار التحقق عبر DNS)");
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  }
-  async function removeDomain(id: number) {
-    try {
-      await api(`${base}/domains/${id}`, { method: "DELETE" });
-      await loadAll();
-    } catch (e) {
-      setError(errorMessage(e));
-    }
+  async function savePage() {
+    const payload: PageConfig = {
+      meta_pixel: { id: pageConfig.meta_pixel?.id || "" },
+      tiktok_pixel: { id: pageConfig.tiktok_pixel?.id || "" },
+      ga4: { measurement_id: pageConfig.ga4?.measurement_id || "" },
+      google_sheets: {
+        enabled: Boolean(pageConfig.google_sheets?.enabled), sheet_url: pageConfig.google_sheets?.sheet_url || "",
+        webhook_url: pageConfig.google_sheets?.webhook_url || "",
+      },
+      spam_protection: {
+        honeypot: pageConfig.spam_protection?.honeypot !== false,
+        min_seconds: Number(pageConfig.spam_protection?.min_seconds || 0),
+        rate_limit_per_minute: Number(pageConfig.spam_protection?.rate_limit_per_minute || 30),
+      },
+      seo: { title: pageConfig.seo?.title || "", description: pageConfig.seo?.description || "", og_image: pageConfig.seo?.og_image || "" },
+    };
+    await patch({ page_config: payload }, "تم حفظ الطلبات والصفحة.");
   }
 
-  if (!design) return <div className="p-8 text-[color:var(--tj-text-secondary)]">{error || "جارٍ التحميل…"}</div>;
+  function updateOffer(index: number, patchObj: Partial<Offer>) {
+    setSales((prev) => ({ ...prev, offers: prev.offers.map((o, i) => (i === index ? { ...o, ...patchObj } : o)) }));
+  }
+
+  function addOffer() {
+    setSales((prev) => ({
+      ...prev,
+      offers: [...prev.offers, { title: "", quantity: prev.offers.length + 1, price: "", compare_at_price: "", badge: "", free_shipping: false, is_default: prev.offers.length === 0, note: "" }],
+    }));
+  }
+
+  function removeOffer(index: number) {
+    setSales((prev) => ({ ...prev, offers: prev.offers.filter((_, i) => i !== index) }));
+  }
+
+  const publicUrl = `${window.location.origin}/s/${storeSlug}/p/${funnel.slug}`;
+  const editorTabs = [
+    { id: "info", label: "معلومات" },
+    { id: "sales", label: "البيع" },
+    { id: "page", label: "الطلبات والصفحة" },
+    { id: "design", label: "التصميم" },
+    { id: "builder", label: "الباني والخطوات" },
+  ];
 
   return (
-    <div className="flex flex-col">
+    <div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2 min-w-0">
-          <LayoutTemplate className="text-[color:var(--tj-accent-strong)] shrink-0" size={22} />
-          <h1 className="text-xl font-extrabold tracking-tight text-[color:var(--tj-text)] truncate">Funnel Studio</h1>
+        <div className="flex min-w-0 items-center gap-2">
+          <Button size="sm" icon={ArrowRight} onClick={onBack}>الفانلات</Button>
+          <div className="min-w-0">
+            <h1 className="truncate text-lg font-bold sm:text-xl" style={{ color: "var(--tj-text)" }}>{funnel.title}</h1>
+            <p className="truncate text-xs" dir="ltr" style={{ color: "var(--tj-text-muted)" }}>{publicUrl}</p>
+          </div>
         </div>
-        <nav className="flex gap-1 overflow-x-auto" aria-label="أقسام الاستوديو">
-          {TABS.map((t) => (
-            <button key={t.key} onClick={() => setTab(t.key)} className={`flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold ${tab === t.key ? "bg-[color:var(--tj-accent)] text-[color:var(--tj-on-accent)]" : "text-[color:var(--tj-text-secondary)] hover:bg-black/5"}`}>
-              <t.icon size={15} /> <span className="hidden sm:inline">{t.label}</span>
-            </button>
-          ))}
-        </nav>
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusBadge status={funnel.status} label={funnel.status === "published" ? "منشور" : "مسودة"} />
+          <Button
+            icon={Eye}
+            onClick={() => window.open(`/s/${storeSlug}/p/${funnel.slug}?preview=1`, "_blank", "noopener")}
+          >معاينة الصفحة</Button>
+          <Button variant={funnel.status === "published" ? "default" : "primary"} icon={Globe} loading={saving} onClick={() => void togglePublish()}>
+            {funnel.status === "published" ? "إلغاء النشر" : "نشر الفانل"}
+          </Button>
+        </div>
       </div>
 
-      {(error || notice) && (
-        <div className={`max-w-7xl mx-auto w-full px-4 pt-3`} role="status" aria-live="polite">
-          {error && <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700 flex items-center justify-between"><span>{error}</span><button onClick={() => setError("")}><X size={15} /></button></div>}
-          {notice && <div className="rounded-lg bg-[color:var(--tj-accent-strong)]/10 border border-[color:var(--tj-border)] px-3 py-2 text-sm text-[color:var(--tj-accent-strong)] flex items-center gap-2"><Check size={15} />{notice}</div>}
-        </div>
-      )}
+      {error ? <div className="mb-3 rounded-xl p-3 text-sm" style={{ background: "var(--tj-danger-soft)", color: "var(--tj-danger)" }}>{error}</div> : null}
 
-      {tab === "design" && (
-        <main className="max-w-7xl mx-auto w-full px-4 py-6 grid lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-2 space-y-6">
-            <section className="bg-[color:var(--tj-card)] rounded-xl border border-[color:var(--tj-border)] p-5">
-              <h2 className="font-bold text-[color:var(--tj-text)] mb-4">القالب</h2>
-              <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                {(design.templates || []).map((t) => (
-                  <button key={t.code} onClick={() => void switchTemplate(t.code)} className={`text-right rounded-xl border-2 p-4 transition ${design.template === t.code ? "border-[color:var(--tj-accent)] bg-[color:var(--tj-accent-strong)]/10" : "border-[color:var(--tj-border)] hover:border-[color:var(--tj-border)]"}`}>
-                    <div className="h-16 rounded-lg mb-3" style={{ background: `linear-gradient(135deg, ${t.tokens.colors?.bg}, ${t.tokens.colors?.primary})` }} />
-                    <p className="font-semibold text-[color:var(--tj-text)]">{t.name_ar}</p>
-                    <p className="text-xs text-[color:var(--tj-text-secondary)] mt-1">{t.description_ar || TEMPLATE_DESCRIPTION_AR[t.code] || t.description}</p>
-                  </button>
-                ))}
+      <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <Card padded={false} className="p-3"><p className="text-[11px]" style={{ color: "var(--tj-text-muted)" }}>الزيارات</p><p className="text-lg font-extrabold tabular-nums">{funnel.visits_count}</p></Card>
+        <Card padded={false} className="p-3"><p className="text-[11px]" style={{ color: "var(--tj-text-muted)" }}>الطلبات</p><p className="text-lg font-extrabold tabular-nums">{funnel.orders_count}</p></Card>
+        <Card padded={false} className="p-3"><p className="text-[11px]" style={{ color: "var(--tj-text-muted)" }}>نسبة التحويل</p><p className="text-lg font-extrabold tabular-nums">{funnel.conversion_rate}%</p></Card>
+        <Card padded={false} className="p-3"><p className="text-[11px]" style={{ color: "var(--tj-text-muted)" }}>تم التأكيد</p><p className="text-lg font-extrabold tabular-nums" style={{ color: "var(--tj-success)" }}>{funnel.confirmed_orders_count}</p></Card>
+      </div>
+
+      <div className="tj-scroll mb-4 flex gap-1 overflow-x-auto rounded-2xl p-1" style={{ background: "var(--tj-surface)", border: "1px solid var(--tj-border)" }} aria-label="تبويبات محرر الفانل">
+        {editorTabs.map((item) => {
+          const active = item.id === tab;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              aria-current={active ? "page" : undefined}
+              onClick={() => setTab(item.id)}
+              className="tj-tap inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 text-sm font-semibold"
+              style={{ background: active ? "var(--tj-card)" : "transparent", color: active ? "var(--tj-accent)" : "var(--tj-text-secondary)", boxShadow: active ? "var(--tj-shadow-contact)" : "none" }}
+            >
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {tab === "info" ? (
+        <Card>
+          <div className="mb-4 flex items-center gap-2"><Info size={18} style={{ color: "var(--tj-accent)" }} aria-hidden="true" /><h2 className="font-bold">معلومات الفانل</h2></div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="عنوان الفانل" required>
+              <input className="tj-input w-full" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} />
+            </Field>
+            <Field label="الرابط (slug)" hint="أحرف لاتينية وأرقام وشرطات فقط.">
+              <input className="tj-input w-full" dir="ltr" value={slug} onChange={(e) => setSlug(e.target.value)} maxLength={100} />
+            </Field>
+            <Field label="المنتج">
+              <select className="tj-select w-full" value={productId} onChange={(e) => setProductId(e.target.value)}>
+                <option value="">بدون منتج</option>
+                {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </Field>
+            <Field label="الرابط العام" hint="يُستخدم بعد النشر فقط.">
+              <div className="flex min-w-0 items-center gap-2">
+                <input className="tj-input min-w-0 w-full" dir="ltr" readOnly value={`/s/${storeSlug}/p/${slug}`} />
+                <Button size="sm" icon={Copy} onClick={() => void navigator.clipboard?.writeText(`${window.location.origin}/s/${storeSlug}/p/${slug}`).then(() => toast.push("success", "تم نسخ الرابط.")).catch(() => toast.push("error", "تعذّر النسخ."))} aria-label="نسخ الرابط" />
               </div>
-            </section>
-            <section className="bg-[color:var(--tj-card)] rounded-xl border border-[color:var(--tj-border)] p-5">
-              <h2 className="font-bold text-[color:var(--tj-text)] mb-4">الألوان</h2>
-              <div className="grid sm:grid-cols-2 gap-4">
-                {(["primary", "bg", "surface", "text"] as const).map((k) => (
-                  <label key={k} className="flex items-center justify-between gap-3 text-sm text-[color:var(--tj-text)]">
-                    <span>${{ primary: "اللون الأساسي", bg: "الخلفية", surface: "الأسطح", text: "النص" }[k]}</span>
-                    <input type="color" value={(design.tokens.colors?.[k] as string) || "#000000"} onChange={(e) => setDesign({ ...design, tokens: { ...design.tokens, colors: { ...(design.tokens.colors || {}), [k]: e.target.value } } })} className="h-9 w-16 rounded border border-[color:var(--tj-border)]" />
-                  </label>
-                ))}
-              </div>
-              <label className="mt-5 flex items-start gap-3 text-sm text-[color:var(--tj-text)]">
-                <input type="checkbox" checked={design.auto_publish} onChange={(e) => setDesign({ ...design, auto_publish: e.target.checked })} className="mt-1 accent-[color:var(--tj-accent)]" />
-                <span>نشر تلقائي (بدون موافقة المالك) — متاح للمالك فقط. افتراضياً تتطلب الصفحات موافقة إنسان قبل النشر.</span>
-              </label>
-              <button onClick={() => void saveDesign()} disabled={busy} className="tj-tap mt-5 inline-flex items-center gap-2 rounded-xl bg-[color:var(--tj-accent-strong)] text-[color:var(--tj-on-accent)] px-4 py-2.5 text-sm font-semibold hover:brightness-110 disabled:opacity-60">
-                <Save size={15} /> حفظ التصميم
-              </button>
-            </section>
+            </Field>
           </div>
-          <aside className="bg-[color:var(--tj-card)] rounded-xl border border-[color:var(--tj-border)] p-4">
-            <p className="text-xs text-[color:var(--tj-text-secondary)] mb-2">معاينة حيّة للقالب</p>
-            <div className="rounded-lg overflow-hidden border border-[color:var(--tj-border)]">
-              <BlockRenderer tokens={design.tokens} blocks={[{ id: "p1", type: "hero", props: { heading: "متجرك الجزائري", subheading: "توصيل 58 ولاية والدفع عند الاستلام", cta_label: "تسوّق الآن" } }, { id: "p2", type: "cta", props: { label: "اطلب الآن" } }]} />
+          <div className="mt-5 flex justify-end">
+            <Button variant="primary" loading={saving} icon={CheckCircle2} onClick={() => void saveInfo()}>حفظ المعلومات</Button>
+          </div>
+        </Card>
+      ) : null}
+
+      {tab === "sales" ? (
+        <div className="space-y-4">
+          <Card>
+            <div className="mb-4 flex items-center gap-2"><ShoppingBag size={18} style={{ color: "var(--tj-accent)" }} aria-hidden="true" /><h2 className="font-bold">التسعير المخصّص</h2></div>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="نمط السعر">
+                <select className="tj-select w-full" value={sales.pricing.mode || "product"} onChange={(e) => setSales({ ...sales, pricing: { ...sales.pricing, mode: e.target.value as "product" | "custom" } })}>
+                  <option value="product">سعر المنتج</option>
+                  <option value="custom">سعر مخصّص للفانل</option>
+                </select>
+              </Field>
+              <Field label="السعر (دج)">
+                <input className="tj-input w-full" type="number" min="0" step="0.01" value={sales.pricing.price ?? ""} onChange={(e) => setSales({ ...sales, pricing: { ...sales.pricing, price: e.target.value } })} disabled={(sales.pricing.mode || "product") === "product"} />
+              </Field>
+              <Field label="السعر قبل الخصم (دج)">
+                <input className="tj-input w-full" type="number" min="0" step="0.01" value={sales.pricing.compare_at_price ?? ""} onChange={(e) => setSales({ ...sales, pricing: { ...sales.pricing, compare_at_price: e.target.value } })} disabled={(sales.pricing.mode || "product") === "product"} />
+              </Field>
             </div>
-          </aside>
-        </main>
-      )}
+            <div className="mt-4">
+              <Field label="ملاحظة التسعير">
+                <input className="tj-input w-full" value={sales.pricing.note || ""} onChange={(e) => setSales({ ...sales, pricing: { ...sales.pricing, note: e.target.value } })} maxLength={240} />
+              </Field>
+            </div>
+          </Card>
 
-      {tab === "pages" && (
-        <main className="max-w-7xl mx-auto w-full px-4 py-6 grid lg:grid-cols-[280px_1fr] gap-6">
-          <aside className="bg-[color:var(--tj-card)] rounded-xl border border-[color:var(--tj-border)] p-4 h-fit">
-            <button onClick={() => void createPage()} className="w-full flex items-center justify-center gap-2 rounded-lg bg-[color:var(--tj-text)] text-[color:var(--tj-card)] px-3 py-2 text-sm font-medium hover:opacity-90"><Plus size={15} /> صفحة جديدة</button>
-            <ul className="mt-4 space-y-2">
-              {pages.map((p) => (
-                <li key={p.id}>
-                  <button onClick={() => openPage(p)} className={`w-full text-right rounded-lg border px-3 py-2.5 ${active?.id === p.id ? "border-[color:var(--tj-accent)] bg-[color:var(--tj-accent-strong)]/10" : "border-[color:var(--tj-border)] hover:bg-black/5"}`}>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium text-sm text-[color:var(--tj-text)] truncate">{p.title}</span>
-                      <span className={`text-[10px] rounded-full px-2 py-0.5 shrink-0 ${p.status === "published" ? "bg-[color:var(--tj-accent-strong)]/15 text-[color:var(--tj-accent-strong)]" : p.status === "unpublished" ? "bg-amber-100 text-amber-700" : "bg-black/5 text-[color:var(--tj-text-secondary)]"}`}>{p.status === "published" ? "منشورة" : p.status === "unpublished" ? "ملغاة" : "مسودة"}</span>
+          <Card>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-bold">العروض والباقات</h2>
+              <Button size="sm" icon={Plus} onClick={addOffer}>إضافة عرض</Button>
+            </div>
+            {sales.offers.length === 0 ? (
+              <p className="text-sm" style={{ color: "var(--tj-text-muted)" }}>لا توجد عروض بعد؛ أضف باقة (1، 2، 3 قطع) مع سعر خاص.</p>
+            ) : (
+              <div className="space-y-3">
+                {sales.offers.map((offer, index) => (
+                  <div key={index} className="rounded-xl border p-3" style={{ borderColor: "var(--tj-border)" }}>
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                      <Field label="عنوان العرض"><input className="tj-input w-full" value={offer.title} onChange={(e) => updateOffer(index, { title: e.target.value })} placeholder="2 قطع" /></Field>
+                      <Field label="الكمية"><input className="tj-input w-full" type="number" min="1" value={offer.quantity} onChange={(e) => updateOffer(index, { quantity: Number(e.target.value) })} /></Field>
+                      <Field label="السعر (دج)"><input className="tj-input w-full" type="number" min="0" step="0.01" value={offer.price ?? ""} onChange={(e) => updateOffer(index, { price: e.target.value })} /></Field>
+                      <Field label="قبل الخصم (دج)"><input className="tj-input w-full" type="number" min="0" step="0.01" value={offer.compare_at_price ?? ""} onChange={(e) => updateOffer(index, { compare_at_price: e.target.value })} /></Field>
+                      <Field label="الشارة"><input className="tj-input w-full" value={offer.badge} onChange={(e) => updateOffer(index, { badge: e.target.value })} placeholder="الأكثر طلباً" maxLength={40} /></Field>
+                      <Field label="ملاحظة"><input className="tj-input w-full" value={offer.note} onChange={(e) => updateOffer(index, { note: e.target.value })} maxLength={240} /></Field>
+                      <div className="flex items-center gap-4 pt-6">
+                        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={offer.free_shipping} onChange={(e) => updateOffer(index, { free_shipping: e.target.checked })} />توصيل مجاني</label>
+                        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={offer.is_default} onChange={(e) => updateOffer(index, { is_default: e.target.checked })} />افتراضي</label>
+                      </div>
+                      <div className="flex items-end">
+                        <Button size="sm" variant="danger" icon={Trash2} onClick={() => removeOffer(index)}>حذف</Button>
+                      </div>
                     </div>
-                    <p className="text-xs text-[color:var(--tj-text-secondary)] mt-0.5">/s/{design && design.template ? "" : ""}{p.slug} {p.pending_version ? "· نشر معلّق" : ""}</p>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </aside>
-
-          {!active ? (
-            <div className="bg-[color:var(--tj-card)] rounded-xl border border-dashed border-[color:var(--tj-border)] p-10 text-center text-[color:var(--tj-text-secondary)]">اختر صفحة أو أنشئ صفحة جديدة لتحرير محتواها.</div>
-          ) : (
-            <div className="grid xl:grid-cols-[1fr_380px] gap-6">
-              <div className="space-y-4">
-                <section className="bg-[color:var(--tj-card)] rounded-xl border border-[color:var(--tj-border)] p-4 grid sm:grid-cols-2 gap-3">
-                  <label className="text-xs text-[color:var(--tj-text-secondary)]">العنوان<input className="mt-1 w-full rounded-lg border border-[color:var(--tj-border)] px-3 py-2 text-sm text-[color:var(--tj-text)]" value={active.title} onChange={(e) => setActive({ ...active, title: e.target.value })} /></label>
-                  <label className="text-xs text-[color:var(--tj-text-secondary)]">الرابط (slug)<input className="mt-1 w-full rounded-lg border border-[color:var(--tj-border)] px-3 py-2 text-sm text-[color:var(--tj-text)]" value={active.slug} onChange={(e) => setActive({ ...active, slug: e.target.value })} /></label>
-                  <label className="text-xs text-[color:var(--tj-text-secondary)]">النوع
-                    <select className="mt-1 w-full rounded-lg border border-[color:var(--tj-border)] px-3 py-2 text-sm" value={active.kind} onChange={(e) => setActive({ ...active, kind: e.target.value })}>
-                      <option value="landing">Landing</option><option value="product">Product</option><option value="home">Home</option><option value="custom">Custom</option>
-                    </select>
-                  </label>
-                  <label className="text-xs text-[color:var(--tj-text-secondary)]">المنتج المرتبط
-                    <select className="mt-1 w-full rounded-lg border border-[color:var(--tj-border)] px-3 py-2 text-sm" value={active.product || ""} onChange={(e) => setActive({ ...active, product: e.target.value ? Number(e.target.value) : null })}>
-                      <option value="">— بدون —</option>
-                      {products.map((pr) => <option key={pr.id} value={pr.id}>{pr.name}</option>)}
-                    </select>
-                  </label>
-                </section>
-
-                <section className="bg-[color:var(--tj-card)] rounded-xl border border-[color:var(--tj-border)] p-4">
-                  <div className="flex flex-wrap gap-1.5 mb-4">
-                    {BLOCK_TYPES.map((bt) => (
-                      <button key={bt.type} onClick={() => addBlock(bt.type)} className="rounded-full border border-[color:var(--tj-border)] px-3 py-1 text-xs text-[color:var(--tj-text)] hover:bg-black/5">+ {bt.label}</button>
-                    ))}
                   </div>
-                  <ul className="space-y-2">
-                    {blocks.map((b, i) => (
-                      <li key={b.id || i} onClick={() => setSelected(b.id || null)} className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 cursor-pointer ${selected === b.id ? "border-[color:var(--tj-accent)] bg-[color:var(--tj-accent-strong)]/10" : "border-[color:var(--tj-border)]"}`}>
-                        <span className="text-sm font-medium text-[color:var(--tj-text)] truncate">{BLOCK_TYPES.find((x) => x.type === b.type)?.label || b.type} <span className="text-xs text-[color:var(--tj-text-secondary)]">#{b.id}</span></span>
-                        <span className="flex items-center gap-1 shrink-0">
-                          <button onClick={(e) => { e.stopPropagation(); moveBlock(i, -1); }} disabled={i === 0} className="p-1.5 rounded hover:bg-[color:var(--tj-card)] disabled:opacity-30" aria-label="أعلى"><ArrowUp size={14} /></button>
-                          <button onClick={(e) => { e.stopPropagation(); moveBlock(i, 1); }} disabled={i === blocks.length - 1} className="p-1.5 rounded hover:bg-[color:var(--tj-card)] disabled:opacity-30" aria-label="أسفل"><ArrowDown size={14} /></button>
-                          <button onClick={(e) => { e.stopPropagation(); removeBlock(i); }} className="p-1.5 rounded hover:bg-red-50 text-red-600" aria-label="حذف"><Trash2 size={14} /></button>
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                  {selectedBlock && selectedDef && (
-                    <div className="mt-4 rounded-lg bg-black/5 p-4 space-y-3">
-                      <p className="text-sm font-semibold text-[color:var(--tj-text)]">{selectedDef.label}</p>
-                      {selectedDef.fields.map((f) => (
-                        <label key={f.key} className="block text-xs text-[color:var(--tj-text-secondary)]">{f.label}
-                          {f.kind === "textarea" ? (
-                            <textarea rows={3} className="mt-1 w-full rounded-lg border border-[color:var(--tj-border)] px-3 py-2 text-sm text-[color:var(--tj-text)]" value={selectedBlock.props[f.key] ?? ""} onChange={(e) => updateBlock(selectedBlock.id!, f.key, e.target.value)} />
-                          ) : (
-                            <input type={f.kind === "number" ? "number" : "text"} className="mt-1 w-full rounded-lg border border-[color:var(--tj-border)] px-3 py-2 text-sm text-[color:var(--tj-text)]" value={selectedBlock.props[f.key] ?? ""} onChange={(e) => updateBlock(selectedBlock.id!, f.key, f.kind === "number" ? Number(e.target.value) : e.target.value)} />
-                          )}
-                        </label>
-                      ))}
-                      {(selectedBlock.type === "features" || selectedBlock.type === "faq" || selectedBlock.type === "shipping_info") && (
-                        <label className="block text-xs text-[color:var(--tj-text-secondary)]">العناصر (سطر لكل عنصر)
-                          <textarea rows={4} className="mt-1 w-full rounded-lg border border-[color:var(--tj-border)] px-3 py-2 text-sm text-[color:var(--tj-text)]" value={itemsToText(selectedBlock)} onChange={(e) => updateBlock(selectedBlock.id!, "items", textToItems(selectedBlock, e.target.value))} />
-                        </label>
-                      )}
-                    </div>
-                  )}
-                </section>
-
-                <section className="bg-[color:var(--tj-card)] rounded-xl border border-[color:var(--tj-border)] p-4 grid gap-3">
-                  <label className="text-xs text-[color:var(--tj-text-secondary)]">HTML مخصص (يُنقّى: بدون سكربتات أو أحداث)
-                    <textarea rows={3} dir="ltr" className="mt-1 w-full rounded-lg border border-[color:var(--tj-border)] px-3 py-2 text-xs font-mono" value={active.custom_html} onChange={(e) => setActive({ ...active, custom_html: e.target.value })} />
-                  </label>
-                  <label className="text-xs text-[color:var(--tj-text-secondary)]">CSS مخصص (يُنقّى)
-                    <textarea rows={3} dir="ltr" className="mt-1 w-full rounded-lg border border-[color:var(--tj-border)] px-3 py-2 text-xs font-mono" value={active.custom_css} onChange={(e) => setActive({ ...active, custom_css: e.target.value })} />
-                  </label>
-                  <label className="text-xs text-[color:var(--tj-text-secondary)]">عنوان SEO
-                    <input className="mt-1 w-full rounded-lg border border-[color:var(--tj-border)] px-3 py-2 text-sm" value={active.draft_settings?.title || ""} onChange={(e) => setActive({ ...active, draft_settings: { ...(active.draft_settings || {}), title: e.target.value } })} />
-                  </label>
-                </section>
-
-                <div className="flex flex-wrap gap-2">
-                  <button onClick={() => void saveDraft()} disabled={busy} className="inline-flex items-center gap-1.5 rounded-lg bg-[color:var(--tj-text)] text-[color:var(--tj-card)] px-4 py-2 text-sm font-medium hover:opacity-90 disabled:opacity-60"><Save size={15} /> حفظ المسودة</button>
-                  <button onClick={() => void publish()} className="tj-tap inline-flex items-center gap-1.5 rounded-xl bg-[color:var(--tj-accent-strong)] text-[color:var(--tj-on-accent)] px-4 py-2.5 text-sm font-medium hover:brightness-110"><Rocket size={15} /> نشر</button>
-                  {active.pending_version && <button onClick={() => void approve()} className="tj-tap inline-flex items-center gap-1.5 rounded-xl bg-[color:var(--tj-accent-strong)] text-[color:var(--tj-on-accent)] px-4 py-2.5 text-sm font-medium hover:brightness-110"><Check size={15} /> موافقة المالك والنشر</button>}
-                  {active.status === "published" && <button onClick={() => void unpublish()} className="inline-flex items-center gap-1.5 rounded-lg border border-[color:var(--tj-border)] px-4 py-2 text-sm text-[color:var(--tj-text)] hover:bg-black/5"><X size={15} /> إلغاء النشر</button>}
-                  {active.status === "published" && <a href={`/s/preview/p/${active.slug}`} onClick={(e) => e.preventDefault()} className="hidden" />}
-                </div>
-
-                <section className="bg-[color:var(--tj-card)] rounded-xl border border-[color:var(--tj-border)] p-4">
-                  <h3 className="text-sm font-semibold text-[color:var(--tj-text)] flex items-center gap-1.5 mb-2"><History size={15} /> سجل الإصدارات</h3>
-                  <ul className="space-y-1.5 max-h-56 overflow-auto">
-                    {versions.map((v) => (
-                      <li key={v.version} className="flex items-center justify-between text-xs text-[color:var(--tj-text-secondary)] border-b border-slate-100 pb-1.5">
-                        <span>v{v.version} · {v.note || "—"} {v.published_at ? "· منشور" : ""}</span>
-                        <button onClick={() => void rollback(v.version)} className="inline-flex items-center gap-1 text-[color:var(--tj-accent-strong)] hover:underline"><Undo2 size={12} /> استعادة</button>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
+                ))}
               </div>
+            )}
+          </Card>
 
-              <div className="xl:sticky xl:top-20 h-fit">
-                <div className="flex items-center justify-between mb-2 text-xs text-[color:var(--tj-text-secondary)]"><span className="flex items-center gap-1"><Eye size={13} /> معاينة المسودة</span><span>{(active.draft_settings?.title || active.title)}</span></div>
-                <div className="rounded-xl overflow-hidden border border-[color:var(--tj-border)] bg-[color:var(--tj-card)] max-h-[80vh] overflow-y-auto">
-                  <BlockRenderer blocks={blocks} tokens={design.tokens} selectedId={selected} onSelect={setSelected} />
+          <Card>
+            <h2 className="mb-3 font-bold">البيع الإضافي والشحن وعرض المغادرة</h2>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="منتج الكروس سيل (Cross-sell) — قيد التطوير" hint="يُحفظ الإعداد فقط حالياً ولا يُقترح على الزائر بعد.">
+                <select className="tj-select w-full" value={sales.cross_sell_product_id ? String(sales.cross_sell_product_id) : ""} onChange={(e) => setSales({ ...sales, cross_sell_product_id: e.target.value ? Number(e.target.value) : null })}>
+                  <option value="">بدون</option>
+                  {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                </select>
+              </Field>
+              <Field label="نمط الشحن">
+                <select className="tj-select w-full" value={sales.shipping.mode || "store"} onChange={(e) => setSales({ ...sales, shipping: { ...sales.shipping, mode: e.target.value as "store" | "custom" } })}>
+                  <option value="store">إعدادات المتجر</option>
+                  <option value="custom">شحن مخصّص للفانل</option>
+                </select>
+              </Field>
+            </div>
+            <div className="mt-4 grid gap-4 sm:grid-cols-4">
+              <Field label="تكلفة الشحن (دج)"><input className="tj-input w-full" type="number" min="0" step="0.01" value={sales.shipping.cost ?? ""} onChange={(e) => setSales({ ...sales, shipping: { ...sales.shipping, cost: e.target.value } })} disabled={sales.shipping.mode !== "custom"} /></Field>
+              <Field label="شحن مجاني فوق (دج)"><input className="tj-input w-full" type="number" min="0" step="0.01" value={sales.shipping.free_threshold ?? ""} onChange={(e) => setSales({ ...sales, shipping: { ...sales.shipping, free_threshold: e.target.value } })} disabled={sales.shipping.mode !== "custom"} /></Field>
+              <Field label="توصيل للمنزل (دج)"><input className="tj-input w-full" type="number" min="0" step="0.01" value={sales.shipping.home_cost ?? ""} onChange={(e) => setSales({ ...sales, shipping: { ...sales.shipping, home_cost: e.target.value } })} disabled={sales.shipping.mode !== "custom"} /></Field>
+              <Field label="مكتب التوصيل (دج)"><input className="tj-input w-full" type="number" min="0" step="0.01" value={sales.shipping.stopdesk_cost ?? ""} onChange={(e) => setSales({ ...sales, shipping: { ...sales.shipping, stopdesk_cost: e.target.value } })} disabled={sales.shipping.mode !== "custom"} /></Field>
+            </div>
+            <div className="mt-4 rounded-xl p-3" style={{ background: "var(--tj-surface)" }}>
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <div>
+                  <p className="flex flex-wrap items-center gap-2 text-sm font-semibold" style={{ color: "var(--tj-text)" }}>عرض عند مغادرة الصفحة (Exit-intent) <WipBadge /></p>
+                  <p className="text-xs" style={{ color: "var(--tj-text-muted)" }}>يُحفظ الإعداد فقط حالياً ولا تظهر النافذة للزائر بعد.</p>
                 </div>
+                <Toggle checked={Boolean(sales.exit_intent.enabled)} onChange={(v) => setSales({ ...sales, exit_intent: { ...sales.exit_intent, enabled: v } })} label="تفعيل عرض المغادرة" />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="عنوان العرض"><input className="tj-input w-full" value={sales.exit_intent.title || ""} onChange={(e) => setSales({ ...sales, exit_intent: { ...sales.exit_intent, title: e.target.value } })} disabled={!sales.exit_intent.enabled} /></Field>
+                <Field label="كود الخصم"><input className="tj-input w-full" dir="ltr" value={sales.exit_intent.coupon_code || ""} onChange={(e) => setSales({ ...sales, exit_intent: { ...sales.exit_intent, coupon_code: e.target.value } })} disabled={!sales.exit_intent.enabled} /></Field>
+                <Field label="نسبة الخصم %"><input className="tj-input w-full" type="number" min="0" max="100" value={sales.exit_intent.discount_percent ?? ""} onChange={(e) => setSales({ ...sales, exit_intent: { ...sales.exit_intent, discount_percent: e.target.value } })} disabled={!sales.exit_intent.enabled} /></Field>
+                <Field label="نص العرض"><input className="tj-input w-full" value={sales.exit_intent.offer_text || ""} onChange={(e) => setSales({ ...sales, exit_intent: { ...sales.exit_intent, offer_text: e.target.value } })} disabled={!sales.exit_intent.enabled} /></Field>
               </div>
             </div>
-          )}
-        </main>
-      )}
-
-      {tab === "domains" && (
-        <main className="max-w-3xl mx-auto w-full px-4 py-6 space-y-4">
-          <section className="bg-[color:var(--tj-card)] rounded-xl border border-[color:var(--tj-border)] p-5">
-            <h2 className="font-bold text-[color:var(--tj-text)] mb-1">النطاق الفرعي</h2>
-            <p className="text-sm text-[color:var(--tj-text-secondary)] mb-3">العنوان الافتراضي لمتجرك</p>
-            <code className="rounded-lg bg-black/5 px-3 py-1.5 text-sm">{domains?.subdomain}</code>
-          </section>
-          <section className="bg-[color:var(--tj-card)] rounded-xl border border-[color:var(--tj-border)] p-5">
-            <h2 className="font-bold text-[color:var(--tj-text)] mb-3">نطاق مخصص</h2>
-            <div className="flex gap-2">
-              <input dir="ltr" className="flex-1 rounded-lg border border-[color:var(--tj-border)] px-3 py-2 text-sm" placeholder="shop.example.dz" value={newDomain} onChange={(e) => setNewDomain(e.target.value)} />
-              <button onClick={() => void addDomain()} className="inline-flex items-center gap-1.5 rounded-lg bg-[color:var(--tj-text)] text-[color:var(--tj-card)] px-4 py-2 text-sm font-medium"><Upload size={15} /> إضافة</button>
+            <div className="mt-5 flex justify-end">
+              <Button variant="primary" loading={saving} icon={CheckCircle2} onClick={() => void saveSales()}>حفظ إعدادات البيع</Button>
             </div>
-            <ul className="mt-4 space-y-2">
-              {(domains?.domains || []).map((d) => (
-                <li key={d.id} className="rounded-lg border border-[color:var(--tj-border)] p-3 text-sm">
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium" dir="ltr">{d.hostname}</span>
-                    <span className={`text-xs rounded-full px-2 py-0.5 ${d.verified_at ? "bg-[color:var(--tj-accent-strong)]/15 text-[color:var(--tj-accent-strong)]" : "bg-amber-100 text-amber-700"}`}>{d.verified_at ? "مُتحقق" : "بانتظار DNS"}</span>
-                  </div>
-                  {!d.verified_at && (
-                    <div className="mt-2 text-xs text-[color:var(--tj-text-secondary)] break-all">
-                      أضف سجل TXT: <code className="bg-black/5 px-1.5 py-0.5" dir="ltr">_tijara-verify.{d.hostname}</code> = <code className="bg-black/5 px-1.5 py-0.5" dir="ltr">{d.verification_token}</code>
+          </Card>
+        </div>
+      ) : null}
+
+      {tab === "page" ? (
+        <div className="space-y-4">
+          <Card>
+            <div className="mb-4 flex flex-wrap items-center gap-2">
+              <TrendingUp size={18} style={{ color: "var(--tj-accent)" }} aria-hidden="true" />
+              <h2 className="font-bold">البكسلات والتتبّع</h2>
+              <WipBadge />
+            </div>
+            <p className="-mt-2 mb-4 text-xs" style={{ color: "var(--tj-text-muted)" }}>تُحفظ المعرّفات فقط حالياً ولا تُحمّل سكربتات البكسل في صفحة الزائر بعد.</p>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <Field label="Meta Pixel ID">
+                <input className="tj-input w-full" dir="ltr" value={pageConfig.meta_pixel?.id || ""} onChange={(e) => setPageConfig({ ...pageConfig, meta_pixel: { id: e.target.value } })} placeholder="1234567890" />
+              </Field>
+              <Field label="TikTok Pixel ID">
+                <input className="tj-input w-full" dir="ltr" value={pageConfig.tiktok_pixel?.id || ""} onChange={(e) => setPageConfig({ ...pageConfig, tiktok_pixel: { id: e.target.value } })} placeholder="CXXXXXXXX" />
+              </Field>
+              <Field label="GA4 Measurement ID">
+                <input className="tj-input w-full" dir="ltr" value={pageConfig.ga4?.measurement_id || ""} onChange={(e) => setPageConfig({ ...pageConfig, ga4: { measurement_id: e.target.value } })} placeholder="G-XXXXXXX" />
+              </Field>
+            </div>
+          </Card>
+
+          <Card>
+            <div className="mb-4 flex flex-wrap items-center gap-2"><Link2 size={18} style={{ color: "var(--tj-accent)" }} aria-hidden="true" /><h2 className="font-bold">Google Sheets وحماية الطلبات</h2></div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="rounded-xl border p-3" style={{ borderColor: "var(--tj-border)" }}>
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">ربط Google Sheets <WipBadge /></p>
+                  <Toggle checked={Boolean(pageConfig.google_sheets?.enabled)} onChange={(v) => setPageConfig({ ...pageConfig, google_sheets: { ...pageConfig.google_sheets, enabled: v } })} label="تفعيل Google Sheets" />
+                </div>
+                <Field label="رابط جدول Google Sheets">
+                  <input className="tj-input w-full" dir="ltr" value={pageConfig.google_sheets?.sheet_url || ""} onChange={(e) => setPageConfig({ ...pageConfig, google_sheets: { ...pageConfig.google_sheets, sheet_url: e.target.value } })} placeholder="https://docs.google.com/spreadsheets/..." disabled={!pageConfig.google_sheets?.enabled} />
+                </Field>
+                <div className="mt-3">
+                  <Field label="رابط Webhook (اختياري)">
+                    <input className="tj-input w-full" dir="ltr" value={pageConfig.google_sheets?.webhook_url || ""} onChange={(e) => setPageConfig({ ...pageConfig, google_sheets: { ...pageConfig.google_sheets, webhook_url: e.target.value } })} placeholder="https://..." disabled={!pageConfig.google_sheets?.enabled} />
+                  </Field>
+                </div>
+              </div>
+              <div className="rounded-xl border p-3" style={{ borderColor: "var(--tj-border)" }}>
+                <p className="mb-1 text-sm font-semibold">الحماية من السبام</p>
+                <p className="mb-3 text-[11px]" style={{ color: "var(--tj-text-muted)" }}>مفعّلة فعلياً: حقل الفخ، أقل مدة للإرسال، وحد الطلبات في الدقيقة.</p>
+                <div className="mb-3 flex items-center justify-between gap-2">
+                  <span className="text-sm">حقل الفخ (Honeypot)</span>
+                  <Toggle checked={pageConfig.spam_protection?.honeypot !== false} onChange={(v) => setPageConfig({ ...pageConfig, spam_protection: { ...pageConfig.spam_protection, honeypot: v } })} label="حقل الفخ" />
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Field label="أقل مدة للطلب (ثانية)">
+                    <input className="tj-input w-full" type="number" min="0" max="120" value={pageConfig.spam_protection?.min_seconds ?? 2} onChange={(e) => setPageConfig({ ...pageConfig, spam_protection: { ...pageConfig.spam_protection, min_seconds: Number(e.target.value) } })} />
+                  </Field>
+                  <Field label="حد الطلبات/دقيقة">
+                    <input className="tj-input w-full" type="number" min="1" max="1000" value={pageConfig.spam_protection?.rate_limit_per_minute ?? 30} onChange={(e) => setPageConfig({ ...pageConfig, spam_protection: { ...pageConfig.spam_protection, rate_limit_per_minute: Number(e.target.value) } })} />
+                  </Field>
+                </div>
+              </div>
+            </div>
+          </Card>
+
+          <Card>
+            <div className="mb-4 flex items-center gap-2"><Search size={18} style={{ color: "var(--tj-accent)" }} aria-hidden="true" /><h2 className="font-bold">تحسين محركات البحث (SEO)</h2></div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="عنوان SEO">
+                <input className="tj-input w-full" value={pageConfig.seo?.title || ""} onChange={(e) => setPageConfig({ ...pageConfig, seo: { ...pageConfig.seo, title: e.target.value } })} maxLength={160} />
+              </Field>
+              <Field label="صورة OG (رابط)">
+                <input className="tj-input w-full" dir="ltr" value={pageConfig.seo?.og_image || ""} onChange={(e) => setPageConfig({ ...pageConfig, seo: { ...pageConfig.seo, og_image: e.target.value } })} placeholder="https://..." />
+              </Field>
+              <div className="sm:col-span-2">
+                <Field label="وصف SEO">
+                  <textarea className="tj-textarea w-full" rows={3} value={pageConfig.seo?.description || ""} onChange={(e) => setPageConfig({ ...pageConfig, seo: { ...pageConfig.seo, description: e.target.value } })} maxLength={320} />
+                </Field>
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end">
+              <Button variant="primary" loading={saving} icon={CheckCircle2} onClick={() => void savePage()}>حفظ الطلبات والصفحة</Button>
+            </div>
+          </Card>
+        </div>
+      ) : null}
+
+      {tab === "design" ? (
+        <div className="space-y-4">
+          <Card>
+            <div className="mb-4 flex items-center gap-2"><Palette size={18} style={{ color: "var(--tj-accent)" }} aria-hidden="true" /><h2 className="font-bold">هوية الصفحة</h2></div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              {THEME_COLOR_FIELDS.map((f) => {
+                const value = theme[f.key];
+                const valid = isHexColor(value);
+                return (
+                  <Field key={f.key} label={f.label} hint={f.hint} error={valid ? undefined : "صيغة غير صحيحة — استخدم مثل #4338CA."}>
+                    <div className="flex min-w-0 items-center gap-2">
+                      <input
+                        type="color"
+                        aria-label={`${f.label} — منتقي اللون`}
+                        className="h-10 w-12 shrink-0 cursor-pointer rounded-lg border border-[color:var(--tj-border)] bg-transparent p-1"
+                        value={valid ? value : "#000000"}
+                        onChange={(e) => updateTheme({ [f.key]: e.target.value } as Partial<ThemeConfig>)}
+                      />
+                      <input
+                        dir="ltr"
+                        className="tj-input min-w-0 w-full font-mono text-xs"
+                        value={value}
+                        maxLength={7}
+                        onChange={(e) => updateTheme({ [f.key]: e.target.value.trim() } as Partial<ThemeConfig>)}
+                        placeholder="#4338CA"
+                      />
                     </div>
-                  )}
-                  <button onClick={() => void removeDomain(d.id)} className="mt-2 text-xs text-red-600 inline-flex items-center gap-1"><Trash2 size={12} /> إزالة</button>
-                </li>
-              ))}
-            </ul>
-          </section>
-        </main>
-      )}
+                  </Field>
+                );
+              })}
+            </div>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <Field label="الخط العربي">
+                <select className="tj-select w-full" value={theme.font_family} onChange={(e) => updateTheme({ font_family: e.target.value })}>
+                  {THEME_FONTS.map((font) => <option key={font.id} value={font.id}>{font.label}</option>)}
+                </select>
+              </Field>
+              <Field label="تدوير الحواف">
+                <select className="tj-select w-full" value={theme.radius} onChange={(e) => updateTheme({ radius: e.target.value as ThemeRadius })}>
+                  {THEME_RADII.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+                </select>
+              </Field>
+              <div className="sm:col-span-2">
+                <Field label="شريط الإعلان العلوي" hint="اتركه فارغاً لإخفائه، مثل: توصيل لجميع الولايات | الدفع عند الاستلام">
+                  <input className="tj-input w-full" value={theme.announcement_text} maxLength={120} onChange={(e) => updateTheme({ announcement_text: e.target.value })} />
+                </Field>
+              </div>
+            </div>
+            <div className="mt-4 flex flex-wrap items-center gap-x-8 gap-y-3">
+              <div className="flex items-center gap-3">
+                <Toggle checked={theme.sticky_cta} onChange={(v) => updateTheme({ sticky_cta: v })} label="زر عائم سفلي" />
+                <div>
+                  <p className="text-sm font-semibold">زر عائم سفلي (Sticky CTA)</p>
+                  <p className="text-xs" style={{ color: "var(--tj-text-muted)" }}>يرافق الزائر على الهاتف وينقله لنموذج الطلب.</p>
+                </div>
+              </div>
+              <div className="flex items-center gap-3">
+                <Toggle checked={theme.header_footer} onChange={(v) => updateTheme({ header_footer: v })} label="ترويسة وتذييل" />
+                <div>
+                  <p className="text-sm font-semibold">ترويسة وتذييل الصفحة</p>
+                  <p className="text-xs" style={{ color: "var(--tj-text-muted)" }}>اسم المتجر وشريط الإعلان وروابط الثقة.</p>
+                </div>
+              </div>
+            </div>
+          </Card>
+
+          <Card>
+            <div className="mb-2 flex items-center gap-2"><Palette size={18} style={{ color: "var(--tj-accent)" }} aria-hidden="true" /><h2 className="font-bold">CSS مخصص</h2></div>
+            <p className="mb-3 text-xs" style={{ color: "var(--tj-text-secondary)" }}>
+              يُحقن هذا الأنماط داخل نطاق <span dir="ltr" className="font-mono">.funnel-scope</span> فقط، فلا يؤثر على باقي الموقع. استخدم <span dir="ltr" className="font-mono">.funnel-scope</span> أو <span dir="ltr" className="font-mono">body</span> للإشارة إلى الصفحة.
+            </p>
+            <textarea
+              dir="ltr"
+              spellCheck={false}
+              rows={9}
+              aria-label="CSS مخصص للفانل"
+              className="tj-textarea w-full font-mono text-xs leading-5"
+              value={customCss}
+              onChange={(e) => { setCustomCss(e.target.value); setThemeDirty(true); }}
+              placeholder={".funnel-scope h1 { letter-spacing: -0.02em; }"}
+            />
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+              <Button
+                icon={RotateCcw}
+                onClick={() => {
+                  setTheme(DEFAULT_THEME);
+                  setCustomCss("");
+                  setThemeDirty(true);
+                }}
+              >
+                استعادة الافتراضي
+              </Button>
+              <div className="flex items-center gap-2">
+                {themeDirty ? <span className="text-xs font-medium" style={{ color: "var(--tj-text-secondary)" }}>تغييرات غير محفوظة</span> : null}
+                <Button variant="primary" loading={saving} icon={CheckCircle2} onClick={() => void saveDesign()}>حفظ التصميم</Button>
+              </div>
+            </div>
+            <p className="mt-3 text-xs" style={{ color: "var(--tj-text-muted)" }}>
+              لتجربة التصميم مباشرةً داخل موك آب الآيفون، افتح تبويب «الباني والخطوات».
+            </p>
+          </Card>
+        </div>
+      ) : null}
+
+      {tab === "builder" ? (
+        <FunnelBuilder funnel={funnel} storeSlug={storeSlug} onUpdated={onUpdated} theme={theme} customCss={customCss} />
+      ) : null}
     </div>
   );
 }

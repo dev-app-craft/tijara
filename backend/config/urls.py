@@ -12,6 +12,7 @@ from apps.marketing import urls as marketing_urls
 from apps.mcp import urls as mcp_urls
 from apps.owner import urls as owner_urls
 from apps.storefront import urls as storefront_urls
+from apps.funnels import urls as funnels_urls
 from apps.orders import urls_store as orders_store_urls
 from apps.returns import urls as returns_urls
 from apps.webhooks import urls as webhooks_urls
@@ -21,8 +22,9 @@ store_patterns = (
     catalog_urls.urlpatterns + orders_store_urls.urlpatterns
     + returns_urls.urlpatterns + crm_urls.urlpatterns + finance_urls.urlpatterns
     + webhooks_urls.urlpatterns + mcp_urls.urlpatterns + marketing_urls.urlpatterns
+    + funnels_urls.urlpatterns
 )
-public_patterns = storefront_urls.public_urlpatterns + catalog_urls.public_urlpatterns + orders_public_urls.urlpatterns + marketing_urls.public_urlpatterns
+public_patterns = storefront_urls.public_urlpatterns + catalog_urls.public_urlpatterns + orders_public_urls.urlpatterns + marketing_urls.public_urlpatterns + funnels_urls.public_urlpatterns
 
 urlpatterns = [
     path("admin/", admin.site.urls),
@@ -34,6 +36,7 @@ urlpatterns = [
     path("api/v1/stores/<int:store_id>/storefront/", include(storefront_urls.storefront_urlpatterns)),
     path("api/v1/billing/", include(owner_urls.billing_urlpatterns)),
     path("api/owner/v1/", include(owner_urls.owner_urlpatterns)),
+    path("api/v1/owner-console/", include(owner_urls.owner_console_urlpatterns)),
     path("api/v1/stores/", include(store_patterns)),
     path("api/v1/storefront/", include(public_patterns)),
     path("api/v1/downloads/<str:token>", __import__("apps.orders.views", fromlist=["DownloadView"]).DownloadView.as_view()),

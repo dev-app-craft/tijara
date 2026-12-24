@@ -10,8 +10,9 @@ import { Badge, Button, Card, CardTitle, EmptyState, ErrorState, Field, Modal, P
 type Member = { id: number; user: { id: number; email: string; full_name: string }; role: string; is_active: boolean; created_at: string };
 type Audit = { id: number; actor_email: string | null; action: string; object_type: string; object_id: string; reason: string; ip: string | null; created_at: string };
 type Subscription = { id: number; plan: string; status: string; starts_at: string | null; ends_at: string | null; cancel_at_period_end: boolean };
-type Plan = { code: string; name: string; price_monthly: string; limits: Record<string, number> };
-type Billing = { subscription: Subscription | null; plans: Plan[]; usage: Record<string, number>; payment_instructions?: { method: string; note: string } };
+type Plan = { code: string; name: string; price_monthly: string; limits: Record<string, number | boolean> };
+type PaymentRequest = { id: number; plan: string; plan_name: string; duration_months: number; reference: string; amount: string; status: string; rejection_reason: string; created_at: string };
+type Billing = { subscription: Subscription | null; plans: Plan[]; usage: Record<string, number>; entitlements?: { plan?: string | null; limits: Record<string, number | boolean> }; payment_instructions?: { method: string; note: string } };
 
 const ROLES = ["owner", "manager", "order_staff", "inventory_staff", "finance", "viewer"];
 
@@ -198,54 +199,106 @@ function BillingTab({ storeId }: { storeId: number }) {
   const toast = useToast();
   const [data, setData] = useState<Billing | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [requests, setRequests] = useState<PaymentRequest[]>([]);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
+  const [upgradePlan, setUpgradePlan] = useState<Plan | null>(null);
+  const [form, setForm] = useState({ months: "1", reference: "", amount: "" });
+  const [receipt, setReceipt] = useState<File | null>(null);
+  const [reqErr, setReqErr] = useState("");
+  const [reqBusy, setReqBusy] = useState(false);
   const load = useCallback(() => {
     setError(null);
     api<Billing>(`/api/v1/billing/subscription`).then(setData).catch((e: any) => setError(e?.status === 404 ? null : errorMessage(e)));
+    api<PaymentRequest[]>(`/api/v1/billing/payment-requests`).then(setRequests).catch(() => setRequests([]));
   }, [storeId]);
   useEffect(load, [load]);
   async function redeem() {
     setBusy(true);
     try { await api(`/api/v1/billing/redeem-code`, { method: "POST", json: { code: code.trim() } }); toast.push("success", t("settings.codeRedeemed")); setCode(""); load(); } catch (e) { toast.push("error", errorMessage(e)); } finally { setBusy(false); }
   }
+  function openUpgrade(plan: Plan) {
+    setUpgradePlan(plan);
+    setForm({ months: "1", reference: "", amount: String(Number(plan.price_monthly)) });
+    setReceipt(null); setReqErr("");
+  }
+  function changeMonths(v: string) {
+    const m = Number(v) || 1;
+    setForm((f) => ({ ...f, months: v, amount: upgradePlan ? String(Number(upgradePlan.price_monthly) * m) : f.amount }));
+  }
+  async function submitRequest() {
+    if (!upgradePlan) return;
+    setReqBusy(true); setReqErr("");
+    try {
+      const fd = new FormData();
+      fd.append("plan_code", upgradePlan.code);
+      fd.append("duration_months", form.months);
+      fd.append("reference", form.reference.trim());
+      fd.append("amount", form.amount.trim());
+      if (receipt) fd.append("receipt", receipt);
+      await api(`/api/v1/billing/payment-requests`, { method: "POST", form: fd });
+      toast.push("success", t("settings.requestSubmitted"));
+      setUpgradePlan(null); load();
+    } catch (e) { setReqErr(errorMessage(e)); } finally { setReqBusy(false); }
+  }
   const sub = data?.subscription;
+  const limits = data?.entitlements?.limits ?? {};
+  const usageKeys = ["stores", "funnels", "orders_monthly", "staff", "products"];
+  const currentPlan = data?.plans.find((p) => p.code === (sub?.plan ?? data?.entitlements?.plan));
   return (
     <div className="grid gap-4 lg:grid-cols-3">
-      <Card className="lg:col-span-2">
+      <Card className="min-w-0 lg:col-span-2">
         <CardTitle>{t("settings.billing")}</CardTitle>
         {error ? <ErrorState message={error} onRetry={load} /> : !data ? <SkeletonRows rows={3} cols={3} /> : (
           <>
-            {sub ? (
-              <div className="mb-4 grid gap-3 sm:grid-cols-3">
-                <div className="tj-panel p-3"><p className="text-xs" style={{ color: "var(--tj-text-muted)" }}>{t("settings.plan")}</p><p className="mt-1 text-lg font-bold">{data.plans.find((p) => p.code === sub.plan)?.name ?? sub.plan}</p></div>
-                <div className="tj-panel p-3"><p className="text-xs" style={{ color: "var(--tj-text-muted)" }}>{t("settings.planStatus")}</p><div className="mt-1"><StatusBadge status={sub.status} /></div></div>
-                <div className="tj-panel p-3"><p className="text-xs" style={{ color: "var(--tj-text-muted)" }}>{t("settings.endsAt")}</p><p className="mt-1 text-sm font-semibold">{fmtDate(sub.ends_at)}</p></div>
-              </div>
-            ) : <p className="mb-4 text-sm" style={{ color: "var(--tj-text-secondary)" }}>{t("settings.noBilling")}</p>}
+            <div className="mb-4 grid gap-3 sm:grid-cols-3">
+              <div className="tj-panel min-w-0 p-3"><p className="text-xs" style={{ color: "var(--tj-text-muted)" }}>{t("settings.plan")}</p><p className="mt-1 truncate text-lg font-bold">{sub ? (currentPlan?.name ?? sub.plan) : t("settings.noPlanName")}</p></div>
+              <div className="tj-panel min-w-0 p-3"><p className="text-xs" style={{ color: "var(--tj-text-muted)" }}>{t("settings.planStatus")}</p><div className="mt-1"><StatusBadge status={sub ? sub.status : "active"} label={t(`settings.requestStatus.${sub ? sub.status : "active"}`)} /></div></div>
+              <div className="tj-panel min-w-0 p-3"><p className="text-xs" style={{ color: "var(--tj-text-muted)" }}>{t("settings.endsAt")}</p><p className="mt-1 text-sm font-semibold">{sub?.ends_at ? fmtDate(sub.ends_at) : "—"}</p></div>
+            </div>
             {data.usage ? (
               <div className="mb-4">
                 <h3 className="mb-2 text-sm font-bold">{t("settings.usage")}</h3>
-                <div className="grid gap-2 sm:grid-cols-4">
-                  {Object.entries(data.usage).map(([k, v]) => <div key={k} className="tj-panel p-3"><p className="text-xs" style={{ color: "var(--tj-text-muted)" }}>{t(`settings.usage.${k}`)}</p><p className="mt-1 text-xl font-extrabold tabular-nums">{v}</p></div>)}
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {usageKeys.filter((k) => k in data.usage).map((k) => {
+                    const used = data.usage[k] ?? 0;
+                    const rawLimit = limits[k];
+                    const max = typeof rawLimit === "number" ? rawLimit : null;
+                    const pct = max && max > 0 ? Math.min(100, Math.round((used / max) * 100)) : 0;
+                    const full = max !== null && used >= max;
+                    return (
+                      <div key={k} className="tj-panel min-w-0 p-3">
+                        <div className="flex items-center justify-between gap-2 text-xs" style={{ color: "var(--tj-text-muted)" }}>
+                          <span>{t(`settings.usage.${k}`)}</span>
+                          <span className="tabular-nums font-semibold" style={{ color: full ? "var(--tj-danger)" : "var(--tj-text-secondary)" }}>{max !== null ? `${used} / ${max}` : used}</span>
+                        </div>
+                        <p className="mt-1 text-xl font-extrabold tabular-nums">{used}</p>
+                        {max !== null ? (
+                          <div className="mt-2 h-1.5 overflow-hidden rounded-full" style={{ background: "var(--tj-border)" }} aria-hidden="true">
+                            <div className="h-full rounded-full" style={{ width: `${pct}%`, background: full ? "var(--tj-danger)" : "var(--tj-accent)" }} />
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             ) : null}
             {data.payment_instructions ? (
               <div className="rounded-xl p-3 text-sm" style={{ background: "var(--tj-surface)", border: "1px solid var(--tj-border)" }}>
-                <p className="font-semibold">{data.payment_instructions.method}</p>
-                <p className="mt-1 text-xs" style={{ color: "var(--tj-text-secondary)" }}>{data.payment_instructions.note}</p>
+                <p className="font-semibold">{t("settings.bankTransfer")}</p>
+                <p className="mt-1 text-xs" style={{ color: "var(--tj-text-secondary)" }}>{t("settings.bankTransferNote")}</p>
               </div>
             ) : null}
           </>
         )}
       </Card>
-      <div className="space-y-4">
+      <div className="min-w-0 space-y-4">
         <Card>
           <CardTitle>{t("settings.redeemCode")}</CardTitle>
           <Field label={t("settings.activationCode")} htmlFor="bil-code">
             <div className="flex gap-2">
-              <input id="bil-code" dir="ltr" className="tj-input font-mono" value={code} onChange={(e) => setCode(e.target.value)} placeholder="XXXX-XXXX-XXXX" />
+              <input id="bil-code" dir="ltr" className="tj-input min-w-0 font-mono" value={code} onChange={(e) => setCode(e.target.value)} placeholder="XXXX-XXXX-XXXX" />
               <Button variant="primary" icon={CreditCard} loading={busy} onClick={redeem} disabled={!code.trim()}>{t("settings.redeem")}</Button>
             </div>
           </Field>
@@ -254,16 +307,66 @@ function BillingTab({ storeId }: { storeId: number }) {
           <Card>
             <CardTitle>{t("settings.plans")}</CardTitle>
             <ul className="space-y-2">
-              {data.plans.map((p) => (
-                <li key={p.code} className="tj-panel flex items-center justify-between p-3 text-sm">
-                  <span className="font-semibold">{p.name}</span>
-                  <span className="tabular-nums" style={{ color: "var(--tj-text-secondary)" }}>{fmtMoney(p.price_monthly)} / {t("settings.month")}</span>
+              {data.plans.map((p) => {
+                const isCurrent = sub?.plan === p.code;
+                return (
+                  <li key={p.code} className="tj-panel p-3 text-sm">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold">{p.name}</span>
+                      <span className="tabular-nums" style={{ color: "var(--tj-text-secondary)" }}>{fmtMoney(p.price_monthly)} / {t("settings.month")}</span>
+                    </div>
+                    <ul className="mt-2 space-y-1 text-xs" style={{ color: "var(--tj-text-secondary)" }}>
+                      {(["stores", "funnels", "orders_monthly"] as const).map((k) => typeof p.limits[k] === "number" ? (
+                        <li key={k} className="flex justify-between gap-2"><span>{t(`settings.usage.${k}`)}</span><span className="tabular-nums font-semibold">{String(p.limits[k])}</span></li>
+                      ) : null)}
+                    </ul>
+                    <Button className="mt-3 w-full" size="sm" variant={isCurrent ? "ghost" : "primary"} disabled={isCurrent} onClick={() => openUpgrade(p)}>{isCurrent ? t("settings.currentPlan") : t("settings.upgrade")}</Button>
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
+        ) : null}
+        {requests.length ? (
+          <Card>
+            <CardTitle>{t("settings.paymentRequests")}</CardTitle>
+            <ul className="space-y-2">
+              {requests.slice(0, 10).map((r) => (
+                <li key={r.id} className="tj-panel min-w-0 p-3 text-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-semibold">{r.plan_name || r.plan} · {r.duration_months} {t("settings.month")}</span>
+                    <StatusBadge status={r.status} label={t(`settings.requestStatus.${r.status}`)} />
+                  </div>
+                  <p dir="ltr" className="mt-1 truncate font-mono text-xs" style={{ color: "var(--tj-text-secondary)" }}>{r.reference}</p>
+                  {r.status === "rejected" && r.rejection_reason ? <p className="mt-1 text-xs" style={{ color: "var(--tj-danger)" }}>{r.rejection_reason}</p> : null}
                 </li>
               ))}
             </ul>
           </Card>
         ) : null}
       </div>
+      <Modal open={!!upgradePlan} onClose={() => setUpgradePlan(null)} title={t("settings.upgradeTitle")} size="sm" footer={<><Button onClick={() => setUpgradePlan(null)}>{t("common.cancel")}</Button><Button variant="primary" loading={reqBusy} onClick={submitRequest} disabled={!form.reference.trim() || Number(form.amount) <= 0}>{t("settings.submitRequest")}</Button></>}>
+        {upgradePlan ? (
+          <div className="space-y-4">
+            <p className="text-sm" style={{ color: "var(--tj-text-secondary)" }}>{t("settings.upgradeFor")} <strong style={{ color: "var(--tj-text)" }}>{upgradePlan.name}</strong> · {fmtMoney(upgradePlan.price_monthly)} / {t("settings.month")}</p>
+            <Field label={t("settings.duration")} htmlFor="upg-months">
+              <select id="upg-months" className="tj-select" value={form.months} onChange={(e) => changeMonths(e.target.value)}>
+                {[1, 3, 6, 12].map((m) => <option key={m} value={m}>{m} {t("settings.month")}</option>)}
+              </select>
+            </Field>
+            <Field label={t("settings.amount")} htmlFor="upg-amount">
+              <input id="upg-amount" dir="ltr" type="number" min="1" className="tj-input tabular-nums" value={form.amount} onChange={(e) => setForm((f) => ({ ...f, amount: e.target.value }))} />
+            </Field>
+            <Field label={t("settings.reference")} htmlFor="upg-ref" required hint={t("settings.referenceHint")}>
+              <input id="upg-ref" dir="ltr" className="tj-input font-mono" value={form.reference} onChange={(e) => setForm((f) => ({ ...f, reference: e.target.value }))} placeholder="BaridiMob / CCP ref" />
+            </Field>
+            <Field label={t("settings.receipt")} htmlFor="upg-receipt" hint={t("settings.receiptHint")}>
+              <input id="upg-receipt" type="file" accept="image/png,image/jpeg,image/gif,application/pdf" className="tj-input" onChange={(e) => setReceipt(e.target.files?.[0] ?? null)} />
+            </Field>
+            {reqErr ? <p role="alert" className="text-sm font-medium" style={{ color: "var(--tj-danger)" }}>{reqErr}</p> : null}
+          </div>
+        ) : null}
+      </Modal>
     </div>
   );
 }

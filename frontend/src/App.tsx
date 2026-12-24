@@ -19,6 +19,7 @@ import IntegrationsPage from "./pages/Integrations";
 import SettingsPage from "./pages/Settings";
 import Storefront from "./pages/Storefront";
 import PageView from "./pages/PageView";
+import OwnerConsole from "./pages/OwnerConsole";
 
 function Splash() {
   const { t } = useI18n();
@@ -43,6 +44,15 @@ function GuestOnly({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+function StoresHome() {
+  const { stores, loading } = useAuth();
+  if (loading) return <Splash />;
+  if (stores.length === 0) return <StoresPage />;
+  const saved = Number(localStorage.getItem("tj.activeStore"));
+  const active = stores.find((s) => s.id === saved) ?? stores[0];
+  return <Navigate to={`/app/stores/${active.id}/dashboard`} replace />;
+}
+
 export default function App() {
   return (
     <I18nProvider>
@@ -50,7 +60,8 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<GuestOnly><AuthPage mode="login" /></GuestOnly>} />
           <Route path="/register" element={<GuestOnly><AuthPage mode="register" /></GuestOnly>} />
-          <Route path="/app" element={<Protected><StoresPage /></Protected>} />
+          <Route path="/app" element={<Protected><StoresHome /></Protected>} />
+          <Route path="/app/stores" element={<Protected><StoresPage /></Protected>} />
           <Route path="/app/stores/:storeId" element={<Protected><Shell /></Protected>}>
             <Route index element={<Navigate to="dashboard" replace />} />
             <Route path="dashboard" element={<Dashboard />} />
@@ -65,6 +76,7 @@ export default function App() {
             <Route path="integrations" element={<IntegrationsPage />} />
             <Route path="settings" element={<SettingsPage />} />
           </Route>
+          <Route path="/owner-console" element={<Protected><OwnerConsole /></Protected>} />
           <Route path="/s/:slug/p/:pageSlug" element={<PageView />} />
           <Route path="/s/:slug" element={<Storefront />} />
           <Route path="*" element={<Navigate to="/app" replace />} />

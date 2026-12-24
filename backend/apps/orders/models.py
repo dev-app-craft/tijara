@@ -102,6 +102,7 @@ class Order(TimeStampedModel):
 
     store = models.ForeignKey("accounts.Store", on_delete=models.CASCADE, related_name="orders")
     customer = models.ForeignKey("crm.Customer", null=True, blank=True, on_delete=models.SET_NULL, related_name="orders")
+    funnel = models.ForeignKey("funnels.Funnel", null=True, blank=True, on_delete=models.SET_NULL, related_name="orders")
     number = models.CharField(max_length=40, unique=True)
     status = models.CharField(max_length=30, choices=STATUS_CHOICES, default="new")
     payment_status = models.CharField(max_length=30, choices=PAYMENT_CHOICES, default="cod_pending")

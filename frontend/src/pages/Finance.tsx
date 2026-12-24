@@ -62,13 +62,13 @@ export default function FinancePage() {
         <>
           <div className="tj-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
             <StatCard label={t("finance.revenue")} value={fmtMoney(k?.delivered_revenue)} icon={TrendingUp} loading={kpis.loading} hint={`${t("finance.orders")}: ${fmtNumber(k?.orders_count ?? 0)}`} />
-            <StatCard label={t("finance.net")} value={fmtMoney(k?.estimated_profit)} icon={Wallet} loading={kpis.loading} hint={k?.estimated ? "≈ estimated" : undefined} tone="success" />
+            <StatCard label={t("finance.net")} value={fmtMoney(k?.estimated_profit)} icon={Wallet} loading={kpis.loading} hint={k?.estimated ? t("finance.estimated") : undefined} tone="success" />
             <StatCard label={t("finance.refunds")} value={fmtMoney(k?.returns_total)} icon={TrendingDown} tone="danger" loading={kpis.loading} hint={`${t("finance.returns")}: ${fmtNumber(k?.returns_count ?? 0)}`} />
             <StatCard label={t("finance.expenses")} value={fmtMoney(k?.expenses_total)} icon={Receipt} tone="warning" loading={kpis.loading} />
           </div>
           <div className="mt-5 grid gap-5 xl:grid-cols-3">
             <Card className="xl:col-span-1">
-              <CardTitle>{t("finance.kpis")} · {k?.period.from} → {k?.period.to}</CardTitle>
+              <CardTitle>{t("finance.kpis")} · <span dir="ltr" className="inline-block tabular-nums">{k?.period.from} → {k?.period.to}</span></CardTitle>
               {kpis.loading ? <div className="space-y-3">{[0, 1, 2, 3, 4].map((i) => <div key={i} className="tj-skeleton h-5" />)}</div> : (
                 <ul className="space-y-3">
                   {bars.map((b) => {
@@ -94,7 +94,7 @@ export default function FinancePage() {
                 <div className="mt-4">
                   {reportTitle ? <h3 className="mb-2 text-sm font-bold">{reportTitle}</h3> : null}
                   <ReportTable rows={report.results} fmtMoney={fmtMoney} />
-                  <p className="mt-2 text-xs" style={{ color: "var(--tj-text-muted)" }}>{report.from} → {report.to}{report.estimated ? " · ≈" : ""}</p>
+                  <p className="mt-2 text-xs" style={{ color: "var(--tj-text-muted)" }}><span dir="ltr" className="inline-block tabular-nums">{report.from} → {report.to}</span>{report.estimated ? ` · ${t("finance.estimated")}` : ""}</p>
                 </div>
               ) : null}
             </Card>

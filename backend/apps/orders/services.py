@@ -84,8 +84,30 @@ def checkout(store, cart_token, data, request=None):
     from apps.crm.services import upsert_customer
 
     customer = upsert_customer(store, data.get("customer_name", ""), data.get("phone", ""), data.get("email", ""))
+    funnel = None
+    shipping_total = Decimal("0.00")
+    funnel_slug = str(data.get("funnel_slug") or "").strip()
+    if funnel_slug:
+        from apps.funnels.models import Funnel
+        from apps.funnels.pricing import apply_funnel_offer, funnel_shipping_total
+
+        funnel = Funnel.objects.filter(store=store, slug=funnel_slug, status="published").first()
+        if funnel is None:
+            raise exceptions.ValidationError({"funnel_slug": ["Unknown or unpublished funnel."]})
+        offer = apply_funnel_offer(funnel, cart, data.get("offer_index"))
+        if offer is not None:
+            recalculate_cart(cart)
+            items = list(cart.items.select_related("product", "variant"))
+        if execution_type == "physical":
+            shipping_total = funnel_shipping_total(
+                funnel,
+                Decimal(cart.subtotal),
+                delivery_method,
+                free_shipping=bool(offer and offer.get("free_shipping")),
+            )
     order = Order.objects.create(
         store=store,
+        funnel=funnel,
         number=_order_number(store),
         status="new",
         payment_status="pending_verification" if execution_type == "digital" else "cod_pending",
@@ -102,8 +124,8 @@ def checkout(store, cart_token, data, request=None):
         customer_note=customer_note,
         subtotal=cart.subtotal,
         discount_total=cart.discount_total,
-        shipping_total=Decimal("0.00"),
-        total=cart.total,
+        shipping_total=shipping_total,
+        total=money(Decimal(cart.total) + shipping_total),
         coupon=coupon,
         placed_at=timezone.now(),
     )
@@ -142,6 +164,141 @@ def checkout(store, cart_token, data, request=None):
     from apps.webhooks.services import emit_event
 
     emit_event(store, "order.created", "order", order.id, {"order_id": order.id, "number": order.number, "status": order.status, "total": str(order.total), "execution_type": execution_type})
+    return order
+
+
+@transaction.atomic
+def create_manual_order(store, data, actor=None, request=None):
+    from apps.catalog.models import Product
+    from apps.crm.services import upsert_customer
+    from apps.owner.services import enforce_limit
+
+    month_start = timezone.now().replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    enforce_limit(store.merchant, "orders_monthly", Order.objects.filter(store__merchant=store.merchant, created_at__gte=month_start).count())
+
+    customer_name = str(data.get("customer_name", "")).strip()
+    phone = normalize_phone(data.get("phone", ""))
+    email = str(data.get("email", "")).strip().lower()
+    wilaya_code = str(data.get("wilaya_code", "")).strip()
+    commune_code = str(data.get("commune_code", "")).strip()
+    address = str(data.get("address", "")).strip()
+    delivery_method = str(data.get("delivery_method", "home")).strip() or "home"
+    customer_note = str(data.get("customer_note", "")).strip()[:1000]
+    errors = {}
+    if len(customer_name) < 2:
+        errors["customer_name"] = ["Customer name is required."]
+    if len(phone) < 9 or len(phone) > 15:
+        errors["phone"] = ["A valid phone number is required."]
+    if delivery_method not in ("home", "stopdesk"):
+        errors["delivery_method"] = ["Must be home or stopdesk."]
+    if not GeoWilaya.objects.filter(pk=wilaya_code).exists():
+        errors["wilaya_code"] = ["Unknown wilaya code."]
+    elif commune_code and not GeoCommune.objects.filter(pk=commune_code, wilaya_id=wilaya_code).exists():
+        errors["commune_code"] = ["Commune does not belong to the selected wilaya."]
+    if delivery_method == "home" and len(address) < 5:
+        errors["address"] = ["A delivery address is required for home delivery."]
+
+    raw_items = data.get("items")
+    if not isinstance(raw_items, list) or not raw_items or len(raw_items) > 50:
+        errors["items"] = ["At least one order item is required."]
+        raw_items = []
+    parsed_items = []
+    for index, raw in enumerate(raw_items):
+        if not isinstance(raw, dict):
+            errors[f"items.{index}"] = ["Invalid item."]
+            continue
+        try:
+            quantity = int(raw.get("quantity", 0))
+        except (TypeError, ValueError):
+            quantity = 0
+        if quantity < 1 or quantity > 1000:
+            errors[f"items.{index}.quantity"] = ["Quantity must be between 1 and 1000."]
+            continue
+        product = None
+        product_id = raw.get("product_id")
+        if product_id not in (None, ""):
+            try:
+                product = Product.objects.filter(pk=int(product_id), store=store).first()
+            except (TypeError, ValueError):
+                product = None
+            if product is None:
+                errors[f"items.{index}.product_id"] = ["Unknown product."]
+                continue
+        name = str(raw.get("name", "")).strip() or (product.name if product else "")
+        if not name:
+            errors[f"items.{index}.name"] = ["Item name is required."]
+            continue
+        raw_price = raw.get("unit_price")
+        if raw_price in (None, ""):
+            raw_price = product.price if product else None
+        try:
+            unit_price = money(Decimal(str(raw_price)))
+        except Exception:
+            errors[f"items.{index}.unit_price"] = ["Unit price must be a number."]
+            continue
+        if unit_price < 0:
+            errors[f"items.{index}.unit_price"] = ["Unit price cannot be negative."]
+            continue
+        variant = product.variants.order_by("id").first() if product else None
+        parsed_items.append({
+            "product": product, "name": name[:250], "sku": variant.sku if variant else "",
+            "kind": product.kind if product else "simple", "quantity": quantity, "unit_price": unit_price,
+        })
+    try:
+        shipping_total = money(Decimal(str(data.get("shipping_total", 0) or 0)))
+        discount_total = money(Decimal(str(data.get("discount_total", 0) or 0)))
+    except Exception:
+        errors["shipping_total"] = ["Amounts must be numbers."]
+        shipping_total = discount_total = Decimal("0.00")
+    if shipping_total < 0 or discount_total < 0:
+        errors["shipping_total"] = ["Amounts cannot be negative."]
+    if errors:
+        raise exceptions.ValidationError(errors)
+
+    subtotal = sum((it["unit_price"] * it["quantity"] for it in parsed_items), Decimal("0.00"))
+    total = max(subtotal + shipping_total - discount_total, Decimal("0.00"))
+    customer = upsert_customer(store, data.get("customer_name", ""), data.get("phone", ""), data.get("email", ""))
+    order = Order.objects.create(
+        store=store,
+        number=_order_number(store),
+        status="new",
+        payment_status="cod_pending",
+        execution_type="physical",
+        fulfillment_type="physical",
+        customer=customer,
+        customer_name=customer_name,
+        phone=phone,
+        email=email,
+        wilaya_code=wilaya_code,
+        commune_code=commune_code,
+        address=address,
+        delivery_method=delivery_method,
+        customer_note=customer_note,
+        subtotal=money(subtotal),
+        discount_total=discount_total,
+        shipping_total=shipping_total,
+        total=money(total),
+        placed_at=timezone.now(),
+    )
+    for it in parsed_items:
+        OrderItem.objects.create(
+            order=order,
+            product=it["product"],
+            name_snapshot=it["name"],
+            sku_snapshot=it["sku"],
+            kind=it["kind"],
+            quantity=it["quantity"],
+            unit_price=it["unit_price"],
+            discount_share=Decimal("0.00"),
+            total=money(it["unit_price"] * it["quantity"]),
+            status="pending",
+            requires_shipping=it["kind"] != "digital",
+        )
+    OrderStatusHistory.objects.create(order=order, from_status="", to_status="new", actor=actor, reason="Manual order created")
+    log_audit(request, store, "order.created", order, after={"number": order.number, "total": str(order.total), "manual": True})
+    from apps.webhooks.services import emit_event
+
+    emit_event(store, "order.created", "order", order.id, {"order_id": order.id, "number": order.number, "status": order.status, "total": str(order.total), "execution_type": "physical"})
     return order
 
 

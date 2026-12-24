@@ -322,3 +322,67 @@ class InventoryAndShippingTests(TijaraAPITestCase):
         self.assertEqual(providers["yalidine"]["verification_status"], "BLOCKED_NEEDS_OFFICIAL_DOCS")
         self.assertEqual(providers["mock"]["verification_status"], "TEST_ONLY_MOCK")
         self.assertTrue(providers["zr_express"]["is_configured"])
+
+
+class ManualOrderAndOverviewTests(TijaraAPITestCase):
+    def setUp(self):
+        self.owner = self.register("manual@example.com", "Manual Co", "Manual Store")
+        self.store_id = self.owner["store"]["id"]
+        self.token = self.owner["token"]
+        self.product = self.create_product(self.token, self.store_id, price="1500.00")
+
+    def _manual(self, **extra):
+        payload = {
+            "customer_name": "Ahmed Benali",
+            "phone": "0550123456",
+            "wilaya_code": "16",
+            "commune_code": "1601",
+            "address": "12 Rue Didouche, Alger",
+            "delivery_method": "home",
+            "shipping_total": "600.00",
+            "items": [{"product_id": self.product["id"], "quantity": 2}],
+        }
+        payload.update(extra)
+        return self.client.post(
+            f"/api/v1/stores/{self.store_id}/orders", payload, format="json", **self.auth(self.token)
+        )
+
+    def test_manual_order_creation_and_validation(self):
+        r = self._manual()
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(r.data["status"], "new")
+        self.assertEqual(r.data["total"], "3600.00")
+        self.assertEqual(len(r.data["items"]), 1)
+        self.assertEqual(r.data["items"][0]["quantity"], 2)
+        bad = self._manual(phone="12")
+        self.assertEqual(bad.status_code, 400, bad.data)
+        empty = self._manual(items=[])
+        self.assertEqual(empty.status_code, 400, empty.data)
+        custom = self._manual(items=[{"name": "Custom item", "unit_price": "500.00", "quantity": 1}], shipping_total="0")
+        self.assertEqual(custom.status_code, 201, custom.data)
+        self.assertEqual(custom.data["total"], "500.00")
+
+    def test_order_filters_and_overview(self):
+        self.assertEqual(self._manual().status_code, 201)
+        self.assertEqual(self._manual(wilaya_code="31", commune_code="3101", address="Oran centre").status_code, 201)
+        base = f"/api/v1/stores/{self.store_id}/orders"
+        r = self.client.get(f"{base}?wilaya=31", **self.auth(self.token))
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(len(r.data["results"]), 1)
+        self.assertEqual(r.data["results"][0]["wilaya_code"], "31")
+        r = self.client.get(f"{base}?q=Ahmed", **self.auth(self.token))
+        self.assertEqual(len(r.data["results"]), 2)
+        r = self.client.get(f"{base}?from=2000-01-01&to=2000-01-02", **self.auth(self.token))
+        self.assertEqual(len(r.data["results"]), 0)
+        r = self.client.get(f"{base}/overview", **self.auth(self.token))
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.data["status_counts"]["new"], 2)
+        self.assertEqual(r.data["total"], 2)
+        self.assertIsNone(r.data["confirmation_rate"])
+        self.assertEqual(r.data["cod_pending_total"], "7200.00")
+        self.assertEqual(len(r.data["daily"]), 30)
+        self.assertEqual(r.data["daily"][-1]["orders"], 2)
+        r = self.client.get(f"{base}/overview?from=2000-01-01&to=2000-01-02", **self.auth(self.token))
+        self.assertEqual(len(r.data["daily"]), 2)
+        self.assertEqual(r.data["total"], 0)
+        self.assertEqual(r.data["daily"][0]["orders"], 0)

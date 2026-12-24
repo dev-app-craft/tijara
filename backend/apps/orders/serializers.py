@@ -113,11 +113,13 @@ class OrderSerializer(serializers.ModelSerializer):
     edit_logs = OrderEditLogSerializer(many=True, read_only=True)
     reservations = serializers.SerializerMethodField()
     coupon_code = serializers.CharField(source="coupon.code", read_only=True, default=None)
+    funnel_slug = serializers.CharField(source="funnel.slug", read_only=True, default=None)
+    funnel_title = serializers.CharField(source="funnel.title", read_only=True, default=None)
 
     class Meta:
         model = Order
         fields = [
-            "id", "number", "store", "status", "payment_status", "execution_type", "fulfillment_type",
+            "id", "number", "store", "funnel", "funnel_slug", "funnel_title", "status", "payment_status", "execution_type", "fulfillment_type",
             "customer_name", "phone", "email", "wilaya_code", "commune_code", "address",
             "delivery_method", "customer_note", "subtotal", "discount_total", "shipping_total",
             "total", "coupon_code", "stock_status", "assembly_status", "warehouse", "placed_at",

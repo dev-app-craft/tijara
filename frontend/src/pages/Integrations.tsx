@@ -134,7 +134,7 @@ function WebhooksTab({ storeId, canWrite }: { storeId: number; canWrite: boolean
 
       <Modal open={open} onClose={() => setOpen(false)} title={t("integrations.newEndpoint")} footer={<><Button onClick={() => setOpen(false)}>{t("common.cancel")}</Button><Button variant="primary" loading={busy} onClick={create} disabled={!form.url || form.secret.length < 16 || form.events.length === 0}>{t("common.save")}</Button></>}>
         <div className="space-y-4">
-          <Field label={t("integrations.url")} htmlFor="wh-url" required hint="https://example.com/webhooks/tijara"><input id="wh-url" dir="ltr" className="tj-input" value={form.url} onChange={(e) => setForm((f) => ({ ...f, url: e.target.value }))} /></Field>
+          <Field label={t("integrations.url")} htmlFor="wh-url" required hint={<span dir="ltr" className="inline-block break-all">https://example.com/webhooks/tijara</span>}><input id="wh-url" dir="ltr" className="tj-input" value={form.url} onChange={(e) => setForm((f) => ({ ...f, url: e.target.value }))} /></Field>
           <Field label={t("integrations.secret")} htmlFor="wh-secret" required hint={t("integrations.secretHint")}><input id="wh-secret" dir="ltr" type="password" autoComplete="new-password" className="tj-input" value={form.secret} onChange={(e) => setForm((f) => ({ ...f, secret: e.target.value }))} /></Field>
           <fieldset>
             <legend className="tj-label">{t("integrations.events")}</legend>
@@ -187,7 +187,7 @@ function TrackingTab({ storeId, canWrite }: { storeId: number; canWrite: boolean
                 <div className="text-sm" style={{ color: "var(--tj-text-secondary)" }}>
                   {cur ? <><div dir="ltr" className="truncate font-mono text-xs">{cur.public_id}</div>{cur.server_secret_set ? <div className="mt-1 inline-flex items-center gap-1 text-xs"><CheckCircle2 size={13} aria-hidden="true" />{t("integrations.serverSecretSet")}</div> : null}<div className="mt-1 text-xs">{fmtDate(cur.updated_at)}</div></> : <span className="text-xs">{t("integrations.notConfigured")}</span>}
                 </div>
-                {canWrite ? <Button size="sm" icon={p.serverSide ? KeyRound : Plus} onClick={() => { setEdit({ provider: p, public_id: cur?.public_id ?? "", server_secret: "", is_active: cur?.is_active ?? true }); setErr(""); }}>{cur ? t("common.edit") : t("integrations.connect")}</Button> : null}
+                {canWrite ? <Button size="sm" icon={Plus} onClick={() => { setEdit({ provider: p, public_id: cur?.public_id ?? "", server_secret: "", is_active: cur?.is_active ?? true }); setErr(""); }}>{cur ? t("common.edit") : t("integrations.connect")}</Button> : null}
               </Card>
             );
           })}
@@ -241,29 +241,29 @@ function ApiTab({ storeId, canManage }: { storeId: number; canManage: boolean })
   }
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 md:grid-cols-2">
-        <Card>
+      <div className="grid min-w-0 gap-3 md:grid-cols-2">
+        <Card className="min-w-0 overflow-hidden">
           <CardTitle>{t("integrations.apiTitle")}</CardTitle>
           <p className="mb-3 text-sm" style={{ color: "var(--tj-text-secondary)" }}>{t("integrations.apiBody")}</p>
-          <div className="flex flex-wrap gap-2">
-            <a className="tj-btn" href="/api/schema/" target="_blank" rel="noreferrer"><span dir="ltr">{origin}/api/schema/</span></a>
+          <div className="flex min-w-0 flex-wrap gap-2">
+            <a className="tj-btn max-w-full min-w-0 whitespace-normal text-left" href="/api/schema/" target="_blank" rel="noreferrer" title={`${origin}/api/schema/`}><span dir="ltr" className="block min-w-0 break-all">{origin}/api/schema/</span></a>
             <a className="tj-btn tj-btn-ghost" href="/api/docs/" target="_blank" rel="noreferrer">{t("integrations.schemaLink")}</a>
           </div>
         </Card>
-        <Card>
+        <Card className="min-w-0 overflow-hidden">
           <CardTitle>{t("integrations.mcpTitle")}</CardTitle>
           <p className="mb-3 text-sm" style={{ color: "var(--tj-text-secondary)" }}>{t("integrations.mcpBody")}</p>
-          <div className="flex items-center gap-2">
-            <code dir="ltr" className="flex-1 truncate rounded-xl px-3 py-2 text-xs" style={{ background: "var(--tj-surface)", border: "1px solid var(--tj-border)" }}>{origin}/api/mcp/</code>
+          <div className="flex min-w-0 items-center gap-2">
+            <code dir="ltr" className="min-w-0 flex-1 break-all rounded-xl px-3 py-2 text-xs" style={{ background: "var(--tj-surface)", border: "1px solid var(--tj-border)" }}>{origin}/api/mcp/</code>
             <Button size="sm" variant="ghost" icon={Copy} onClick={() => copy(`${origin}/api/mcp/`)} aria-label={t("common.copy")} />
           </div>
         </Card>
       </div>
 
-      <Card padded={false}>
-        <div className="flex flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
+      <Card padded={false} className="w-full min-w-0 overflow-hidden">
+        <div className="flex min-w-0 flex-col gap-2 p-3 sm:flex-row sm:items-center sm:justify-between sm:p-4">
           <CardTitle>{t("integrations.mcpConnections")}</CardTitle>
-          {canManage ? <div className="flex gap-2"><input className="tj-input sm:w-56" placeholder={t("integrations.connectionName")} value={name} onChange={(e) => setName(e.target.value)} aria-label={t("integrations.connectionName")} /><Button variant="primary" icon={Plus} loading={busy} onClick={createConn}>{t("integrations.newConnection")}</Button></div> : null}
+          {canManage ? <div className="flex w-full min-w-0 flex-col gap-2 sm:w-auto sm:flex-row"><input className="tj-input min-w-0 flex-1 sm:w-56 sm:flex-none" placeholder={t("integrations.connectionName")} value={name} onChange={(e) => setName(e.target.value)} aria-label={t("integrations.connectionName")} /><Button variant="primary" icon={Plus} loading={busy} onClick={createConn} className="shrink-0 justify-center">{t("integrations.newConnection")}</Button></div> : null}
         </div>
         {created?.token ? (
           <div className="mx-3 mb-3 rounded-xl p-3 text-sm sm:mx-4" style={{ background: "var(--tj-success-soft)", color: "var(--tj-success)" }}>
@@ -291,7 +291,7 @@ function ApiTab({ storeId, canManage }: { storeId: number; canManage: boolean })
         )}
       </Card>
 
-      <Card padded={false}>
+      <Card padded={false} className="w-full min-w-0 overflow-hidden">
         <div className="p-3 sm:p-4"><CardTitle>{t("integrations.pendingApprovals")}</CardTitle></div>
         {approvals.length === 0 ? <EmptyState icon={CheckCircle2} title={t("integrations.noApprovals")} body={t("common.emptyBody")} /> : (
           <TableWrap>

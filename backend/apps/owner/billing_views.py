@@ -6,6 +6,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import Membership
 from apps.catalog.models import Product
+from apps.funnels.models import Funnel
 from apps.orders.models import Order
 from apps.owner import services
 from apps.owner.models import ActivationCode, PaymentRequest, Plan, Subscription
@@ -35,6 +36,7 @@ def _usage(merchant):
         "staff": merchant.memberships.filter(is_active=True).exclude(role="owner").count(),
         "products": Product.objects.filter(store__merchant=merchant).count(),
         "orders_monthly": Order.objects.filter(store__merchant=merchant, created_at__gte=month_start).count(),
+        "funnels": Funnel.objects.filter(store__merchant=merchant).count(),
     }
 
 
@@ -114,3 +116,49 @@ class BillingRedeemCodeView(APIView):
             raise exceptions.ValidationError({"code": ["Activation code is required."]})
         sub, used = services.redeem_activation_code(merchant, code, actor=request.user)
         return Response({"subscription": _subscription_data(sub), "code": _code_data(used), "entitlements": services.get_entitlements(merchant)})
+
+
+class _OwnerConsoleView(APIView):
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        if not (request.user and request.user.is_authenticated and request.user.is_superuser):
+            raise exceptions.PermissionDenied()
+
+    def _data(self, request):
+        return request.data if isinstance(request.data, dict) else {}
+
+    def _reject_unknown(self, data, allowed):
+        unknown = set(data.keys()) - set(allowed)
+        if unknown:
+            raise exceptions.ValidationError({k: ["Unknown field."] for k in sorted(unknown)})
+
+
+class OwnerConsolePaymentListView(_OwnerConsoleView):
+    def get(self, request):
+        qs = PaymentRequest.objects.filter(status="pending_verification").select_related("plan", "merchant").order_by("created_at", "id")
+        return Response({"results": [_payment_data(p) for p in qs], "count": qs.count()})
+
+
+class OwnerConsoleApproveView(_OwnerConsoleView):
+    def post(self, request, payment_id):
+        data = self._data(request)
+        self._reject_unknown(data, {"duration_months"})
+        payment, _ = services.approve_payment_request(
+            request.user, payment_id, mode="activate", duration_months=data.get("duration_months"), request=request,
+        )
+        payment = PaymentRequest.objects.select_related("plan", "merchant").get(pk=payment.pk)
+        sub = Subscription.objects.filter(merchant=payment.merchant).order_by("-id").first()
+        return Response({
+            "payment": _payment_data(payment),
+            "subscription": _subscription_data(sub) if sub else None,
+            "entitlements": services.get_entitlements(payment.merchant),
+        })
+
+
+class OwnerConsoleRejectView(_OwnerConsoleView):
+    def post(self, request, payment_id):
+        data = self._data(request)
+        self._reject_unknown(data, {"reason"})
+        payment = services.reject_payment_request(request.user, payment_id, data.get("reason"), request=request)
+        payment = PaymentRequest.objects.select_related("plan", "merchant").get(pk=payment.pk)
+        return Response({"payment": _payment_data(payment)})

@@ -184,22 +184,30 @@ def _check_depth(obj, depth=0):
 
 # Per-block allowed keys. Anything else is rejected at the boundary.
 BLOCK_SCHEMA = {
-    "hero": {"heading", "subheading", "cta_label", "cta_href", "image_url", "align", "background"},
+    "hero": {"heading", "subheading", "cta_label", "cta_href", "image_url", "images", "rating", "benefits", "badge", "align", "background"},
     "heading": {"text", "level", "align"},
     "text": {"html", "align"},
     "image": {"url", "alt", "caption", "width"},
-    "gallery": {"images"},
+    "gallery": {"images", "title", "columns", "caption"},
+    "custom_html": {"html", "css"},
+    "ticker": {"items", "text", "separator", "speed"},
+    "benefits": {"items", "title", "subtitle"},
+    "trust_badges": {"items", "title"},
     "product_card": {"product_id", "show_price", "cta_label"},
     "product_grid": {"product_ids", "columns", "title"},
     "cta": {"label", "href", "style", "note"},
     "features": {"items", "title"},
-    "testimonials": {"items", "title"},
-    "faq": {"items", "title"},
+    "testimonials": {"items", "title", "subtitle"},
+    "faq": {"items", "title", "subtitle"},
     "countdown": {"ends_at", "label"},
     "shipping_info": {"title", "items"},
     "spacer": {"height"},
     "divider": {"style"},
-    "form": {"title", "fields", "submit_label", "success_message"},
+    "form": {"title", "fields", "submit_label", "success_message", "button_label", "funnel_slug"},
+    "video": {"url", "poster", "title", "autoplay", "muted", "loop", "cta_label"},
+    "slider": {"images", "title", "interval", "autoplay", "show_dots"},
+    "price": {"price", "compare_at_price", "currency", "label", "note", "cta_label", "cta_href", "badge"},
+    "button": {"label", "href", "style", "align", "note", "full_width", "color"},
 }
 MAX_TEXT = 2000
 
@@ -218,7 +226,9 @@ def _clean_value(key, value, field):
     if isinstance(value, str):
         if key in ("html",):
             return sanitize_html(value)
-        if key in ("href", "cta_href", "url", "image_url"):
+        if key in ("css",):
+            return sanitize_css(_clean_text(value, field, MAX_CSS_LENGTH))
+        if key in ("href", "cta_href", "url", "image_url", "poster", "avatar", "image"):
             if value and _safe_url(value, True) is None:
                 raise exceptions.ValidationError({field: ["URL scheme is not allowed."]})
             return _clean_text(value, field)
@@ -238,7 +248,7 @@ def _clean_value(key, value, field):
                 raise exceptions.ValidationError({field: ["Invalid key."]})
             if k in ("html", "answer", "text", "description", "body"):
                 out[k] = sanitize_html(_clean_text(v, field)) if isinstance(v, str) else ""
-            elif k in ("url", "href", "image_url", "src"):
+            elif k in ("url", "href", "image_url", "src", "poster", "avatar", "image"):
                 if v and _safe_url(str(v), True) is None:
                     raise exceptions.ValidationError({field: ["URL scheme is not allowed."]})
                 out[k] = _clean_text(str(v), field)

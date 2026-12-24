@@ -101,6 +101,8 @@ class StoreListCreateView(APIView):
             raise exceptions.PermissionDenied()
         s = StoreSerializer(data=request.data)
         s.is_valid(raise_exception=True)
+        from apps.owner.services import enforce_limit
+        enforce_limit(membership.merchant, "stores", Store.objects.filter(merchant=membership.merchant, is_active=True).count())
         slug = s.validated_data.get("slug") or unique_slug(Store, s.validated_data["name"])
         if Store.objects.filter(slug=slug).exists():
             return error_response("conflict", "Store slug already exists.", 409)

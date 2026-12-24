@@ -30,10 +30,10 @@ class OwnerBillingTests(TijaraAPITestCase):
         cls.analytics_user = User.objects.create_user(email="analytics@tijara.dz", password="StrongPass!234", full_name="Ana")
         _, cls.analytics_totp = services.provision_owner(cls.analytics_user, "analytics_admin")
         cls.starter = Plan.objects.create(code="starter", name="Starter", price_monthly="1500.00", limits={
-            "stores": 1, "staff": 1, "products": 1, "orders_monthly": 2, "mcp_enabled": False,
+            "stores": 1, "staff": 1, "products": 1, "orders_monthly": 2, "funnels": 1, "mcp_enabled": False,
         })
         cls.pro = Plan.objects.create(code="pro", name="Pro", price_monthly="4000.00", limits={
-            "stores": 3, "staff": 10, "products": 1000, "orders_monthly": 1000, "mcp_enabled": True,
+            "stores": 3, "staff": 10, "products": 1000, "orders_monthly": 1000, "funnels": 10, "mcp_enabled": True,
         })
 
     def setUp(self):
@@ -299,3 +299,64 @@ class OwnerBillingTests(TijaraAPITestCase):
         self.assertIn("usage", r.data)
         self.assertEqual(r.data["subscription"]["plan"], "pro")
         self.assertEqual(Order.objects.filter(store__merchant_id=self.merchant_id).count(), r.data["usage"]["orders_monthly"])
+
+    # 7. store and funnel plan limits
+    def test_store_and_funnel_limits_enforced(self):
+        merchant = Merchant.objects.get(pk=self.merchant_id)
+        services.activate_subscription(merchant, self.starter, 1, actor=self.super_user, action="test")
+        r = self.client.post("/api/v1/stores", {"name": "Second Store"}, format="json", **self.auth(self.token))
+        self.assertEqual(r.status_code, 402)
+        self.assertEqual(r.data["error"]["code"], "plan_limit_reached")
+        funnel_payload = {"title": "F1", "slug": "f1"}
+        r = self.client.post(f"/api/v1/stores/{self.store_id}/funnels", funnel_payload, format="json", **self.auth(self.token))
+        self.assertIn(r.status_code, (200, 201), r.data)
+        r = self.client.post(f"/api/v1/stores/{self.store_id}/funnels", {"title": "F2", "slug": "f2"}, format="json", **self.auth(self.token))
+        self.assertEqual(r.status_code, 402)
+        self.assertEqual(r.data["error"]["code"], "plan_limit_reached")
+
+        services.activate_subscription(merchant, self.pro, 1, actor=self.super_user, action="test")
+        r = self.client.post("/api/v1/stores", {"name": "Second Store"}, format="json", **self.auth(self.token))
+        self.assertEqual(r.status_code, 201, r.data)
+        r = self.client.post(f"/api/v1/stores/{self.store_id}/funnels", {"title": "F2", "slug": "f2"}, format="json", **self.auth(self.token))
+        self.assertIn(r.status_code, (200, 201), r.data)
+        billing = self.client.get("/api/v1/billing/subscription", **self.auth(self.token))
+        self.assertEqual(billing.status_code, 200)
+        self.assertEqual(billing.data["usage"]["stores"], 2)
+        self.assertEqual(billing.data["usage"]["funnels"], 2)
+
+    # 8. owner console (superuser session) for pending payment requests
+    def test_owner_console_pending_approve_and_reject(self):
+        r = self.submit_payment("REF-CONSOLE-1")
+        self.assertEqual(r.status_code, 201, r.data)
+        pid = r.data["id"]
+        r = self.submit_payment("REF-CONSOLE-2")
+        pid2 = r.data["id"]
+
+        self.super_user.is_superuser = True
+        self.super_user.save(update_fields=["is_superuser"])
+        sup_token = Token.objects.create(user=self.super_user).key
+        r = self.client.get("/api/v1/owner-console/payment-requests", **self.auth(self.token))
+        self.assertEqual(r.status_code, 403)
+        r = self.client.get("/api/v1/owner-console/payment-requests", **self.auth(sup_token))
+        self.assertEqual(r.status_code, 200)
+        pending_ids = {p["id"] for p in r.data["results"]}
+        self.assertTrue({pid, pid2}.issubset(pending_ids))
+
+        r = self.client.post(f"/api/v1/owner-console/payment-requests/{pid}/approve", {}, format="json", **self.auth(self.token))
+        self.assertEqual(r.status_code, 403)
+        r = self.client.post(f"/api/v1/owner-console/payment-requests/{pid}/approve", {}, format="json", **self.auth(sup_token))
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.data["payment"]["status"], "approved")
+        self.assertEqual(r.data["subscription"]["plan"], "starter")
+        self.assertTrue(r.data["subscription"]["ends_at"])
+
+        r = self.client.post(f"/api/v1/owner-console/payment-requests/{pid2}/reject", {}, format="json", **self.auth(sup_token))
+        self.assertEqual(r.status_code, 400)
+        r = self.client.post(f"/api/v1/owner-console/payment-requests/{pid2}/reject", {"reason": "Invalid receipt"}, format="json", **self.auth(sup_token))
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(r.data["payment"]["status"], "rejected")
+        self.assertEqual(r.data["payment"]["rejection_reason"], "Invalid receipt")
+
+        r = self.client.get("/api/v1/owner-console/payment-requests", **self.auth(sup_token))
+        self.assertNotIn(pid, {p["id"] for p in r.data["results"]})
+        self.assertNotIn(pid2, {p["id"] for p in r.data["results"]})

@@ -12,7 +12,7 @@
   --tj-sidebar: #ffffff;
   --tj-text: #141a33;
   --tj-text-secondary: #5b6478;
-  --tj-text-muted: #8890a6;
+  --tj-text-muted: #5f6b82;
   --tj-accent: #4a46e5;
   --tj-accent-strong: #3833c9;
   --tj-accent-soft: #eef0ff;
@@ -21,9 +21,9 @@
   --tj-navy: #1e2438;
   --tj-border: rgba(20, 26, 51, 0.1);
   --tj-border-strong: rgba(20, 26, 51, 0.18);
-  --tj-success: #059669;
+  --tj-success: #047857;
   --tj-success-soft: #e7f8f1;
-  --tj-warning: #c2740a;
+  --tj-warning: #9a5b07;
   --tj-warning-soft: #fdf3e3;
   --tj-danger: #d92d3a;
   --tj-danger-soft: #fdebec;
@@ -54,7 +54,7 @@
   --tj-sidebar: #0d1329;
   --tj-text: #eef1fb;
   --tj-text-secondary: #9aa4c4;
-  --tj-text-muted: #6f7a9c;
+  --tj-text-muted: #8b95b3;
   --tj-accent: #7b82ff;
   --tj-accent-strong: #9aa0ff;
   --tj-accent-soft: rgba(123, 130, 255, 0.14);
@@ -176,7 +176,14 @@ body {
   transition: border-color var(--tj-motion-micro), box-shadow var(--tj-motion-micro);
 }
 .tj-textarea { min-height: 96px; resize: vertical; }
+.tj-input.ps-10 { padding-inline-start: 2.5rem; }
 .tj-input::placeholder, .tj-textarea::placeholder { color: var(--tj-text-muted); }
+html[dir="rtl"] input[type="date"][dir="ltr"],
+html[dir="rtl"] input[type="datetime-local"][dir="ltr"],
+html[dir="rtl"] input[type="date"][dir="ltr"]::-webkit-date-and-time-value,
+html[dir="rtl"] input[type="datetime-local"][dir="ltr"]::-webkit-date-and-time-value { text-align: right; }
+html[dir="rtl"] input[type="date"][dir="ltr"]::-webkit-datetime-edit,
+html[dir="rtl"] input[type="datetime-local"][dir="ltr"]::-webkit-datetime-edit { justify-content: flex-end; }
 .tj-input:focus, .tj-select:focus, .tj-textarea:focus {
   border-color: var(--tj-accent);
   box-shadow: 0 0 0 3px var(--tj-accent-soft);
@@ -282,6 +289,18 @@ body {
 .tj-logo-clip > img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .dark .tj-logo-clip:not(.tj-logo-onlight) > img { filter: brightness(0) invert(1); }
 
+/* ---------- Funnel public page: white canvas, reveal & smooth slider ---------- */
+.tj-reveal-ready .tj-reveal { opacity: 0; transform: translateY(16px); transition: opacity 600ms ease, transform 600ms cubic-bezier(0.22, 1, 0.36, 1); }
+.tj-reveal-ready .tj-reveal.tj-visible { opacity: 1; transform: none; }
+.tj-slider { scroll-snap-type: x mandatory; -ms-overflow-style: none; scrollbar-width: none; overscroll-behavior-x: contain; }
+.tj-slider::-webkit-scrollbar { display: none; }
+.tj-sticky-cta { animation: tj-cta-float 3s ease-in-out infinite; }
+@keyframes tj-cta-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-2px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .tj-reveal-ready .tj-reveal { opacity: 1; transform: none; transition: none; }
+  .tj-sticky-cta { animation: none; }
+}
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

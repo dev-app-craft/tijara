@@ -24,11 +24,11 @@ ACTIVATION_CODE_TTL_DAYS = 30
 MFA_REQUIRED_TTL_SECONDS = 30
 
 BASE_LIMITS = {
-    "stores": 1, "staff": 1, "products": 10, "orders_monthly": 50,
+    "stores": 1, "staff": 1, "products": 10, "orders_monthly": 50, "funnels": 1,
     "mcp_enabled": False, "funnels_enabled": False, "analytics_enabled": False, "webhooks_enabled": False,
 }
 DEFAULT_LIMITS = {
-    "stores": 5, "staff": 50, "products": 5000, "orders_monthly": 100000,
+    "stores": 5, "staff": 50, "products": 5000, "orders_monthly": 100000, "funnels": 5,
     "mcp_enabled": True, "funnels_enabled": True, "analytics_enabled": True, "webhooks_enabled": True,
 }
 

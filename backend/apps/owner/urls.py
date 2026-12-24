@@ -33,3 +33,9 @@ billing_urlpatterns = [
     path("payment-requests/<int:payment_id>/whatsapp", billing_views.BillingPaymentRequestWhatsappView.as_view()),
     path("redeem-code", billing_views.BillingRedeemCodeView.as_view()),
 ]
+
+owner_console_urlpatterns = [
+    path("payment-requests", billing_views.OwnerConsolePaymentListView.as_view()),
+    path("payment-requests/<int:payment_id>/approve", billing_views.OwnerConsoleApproveView.as_view()),
+    path("payment-requests/<int:payment_id>/reject", billing_views.OwnerConsoleRejectView.as_view()),
+]

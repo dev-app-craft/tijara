@@ -4,6 +4,7 @@ from apps.orders import views
 
 urlpatterns = [
     path("<int:store_id>/orders", views.StoreOrderListView.as_view()),
+    path("<int:store_id>/orders/overview", views.StoreOrderOverviewView.as_view()),
     path("<int:store_id>/orders/<int:order_id>", views.StoreOrderDetailView.as_view()),
     path("<int:store_id>/orders/<int:order_id>/approve-payment", views.ApprovePaymentView.as_view()),
     path("<int:store_id>/orders/<int:order_id>/reject-payment", views.RejectPaymentView.as_view()),

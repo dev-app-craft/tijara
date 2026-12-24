@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { api, getToken, setToken } from "./api";
 
-export type User = { id: number; email: string; full_name: string };
+export type User = { id: number; email: string; full_name: string; is_superuser?: boolean };
 export type Store = { id: number; name: string; slug: string; is_active: boolean; currency: string; merchant?: number };
 export type Membership = { id: number; role: string; merchant: number; store: number | null };
 
