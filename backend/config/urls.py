@@ -44,4 +44,10 @@ urlpatterns = [
     path("api/v1/shipping/webhooks/<str:provider>", __import__("apps.orders.views", fromlist=["ShippingWebhookView"]).ShippingWebhookView.as_view()),
 ]
 if settings.DEBUG:
+    from django.http import Http404
+
+    def _deny_private_media(request, path):
+        raise Http404
+
+    urlpatterns.insert(0, path("media/payment_receipts/<path:path>", _deny_private_media))
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

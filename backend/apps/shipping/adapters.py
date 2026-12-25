@@ -98,7 +98,9 @@ class ZRExpressAdapter(BaseShippingAdapter):
     supports_webhooks = False
 
     def _credentials(self):
-        creds = (self.integration.credentials if self.integration else {}) or {}
+        from .crypto import decrypt_credentials
+
+        creds = decrypt_credentials((self.integration.credentials if self.integration else {}) or {})
         tenant = creds.get("tenant")
         api_key = creds.get("api_key")
         if not tenant or not api_key:
@@ -246,7 +248,9 @@ class MockAdapter(BaseShippingAdapter):
         return {"wilaya_code": wilaya_code, "commune_code": commune_code, "home": "500.00", "stopdesk": "350.00", "mock": True}
 
     def verify_webhook(self, raw_body, headers):
-        secret = (self.integration.webhook_secret if self.integration else "") or ""
+        from .crypto import decrypt_value
+
+        secret = decrypt_value((self.integration.webhook_secret if self.integration else "") or "")
         if not secret:
             raise AdapterNotSupported("Mock webhook secret is not configured.")
         signature = headers.get("X-Tijara-Signature", "")
@@ -277,7 +281,13 @@ ADAPTERS = {
 }
 
 
+def mock_allowed():
+    return bool(getattr(settings, "SHIPPING_ALLOW_MOCK", False))
+
+
 def get_adapter(provider, integration=None):
+    if provider == "mock" and not mock_allowed():
+        raise AdapterNotSupported("Mock shipping provider is disabled in production.")
     cls = ADAPTERS.get(provider)
     if cls is None:
         raise AdapterNotSupported("Unknown shipping provider.")
@@ -287,5 +297,7 @@ def get_adapter(provider, integration=None):
 def adapter_for(provider, integration=None):
     """Selects the adapter for a provider, honouring an integration's explicit mock mode."""
     if integration is not None and (integration.settings or {}).get("mode") == "mock":
+        if not mock_allowed():
+            raise AdapterNotSupported("Mock shipping mode is disabled in production.")
         return MockAdapter(integration)
     return get_adapter(provider, integration)

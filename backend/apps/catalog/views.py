@@ -2,7 +2,7 @@ from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from rest_framework import exceptions, status
-from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -17,6 +17,7 @@ from apps.catalog.services import (
     add_cart_item, apply_cart_coupon, cart_payload, create_product_media, public_product_payload,
     recalculate_cart, set_digital_asset, snapshot_price, update_cart_item,
 )
+from apps.marketing.services import public_tracking_config
 from common.access import get_store_access
 from common.errors import error_response
 from common.pagination import StandardCursorPagination
@@ -198,18 +199,40 @@ class VariantDetailView(StoreScopedMixin, APIView):
 
 
 class ProductMediaUploadView(StoreScopedMixin, APIView):
-    parser_classes = [MultiPartParser, FormParser]
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def post(self, request, store_id, product_id):
+        from apps.catalog.models import ProductMedia
+        from apps.catalog.services import create_product_media_url
+
         store, _ = self.access(request, "catalog.write")
         product = Product.objects.filter(pk=product_id, store=store).first()
         if product is None:
             raise exceptions.NotFound()
         s = ProductMediaUploadSerializer(data=request.data)
         s.is_valid(raise_exception=True)
-        media = create_product_media(product, s.validated_data["file"], s.validated_data.get("alt", ""))
-        log_audit(request, store, "product.media_added", product, after={"media_id": media.id, "checksum": media.checksum})
+        alt = s.validated_data.get("alt", "")
+        if s.validated_data.get("file"):
+            media = create_product_media(product, s.validated_data["file"], alt)
+        else:
+            media = create_product_media_url(product, s.validated_data["url"], alt, s.validated_data.get("kind"))
+        log_audit(request, store, "product.media_added", product, after={"media_id": media.id, "kind": media.kind, "checksum": media.checksum})
         return Response(ProductMediaSerializer(media).data, status=201)
+
+
+class ProductMediaDeleteView(StoreScopedMixin, APIView):
+    def delete(self, request, store_id, product_id, media_id):
+        from apps.catalog.models import ProductMedia
+
+        store, _ = self.access(request, "catalog.write")
+        media = ProductMedia.objects.filter(pk=media_id, product_id=product_id, product__store=store).first()
+        if media is None:
+            raise exceptions.NotFound()
+        if media.file:
+            media.file.delete(save=False)
+        log_audit(request, store, "product.media_deleted", media.product, before={"media_id": media.id, "kind": media.kind})
+        media.delete()
+        return Response(status=204)
 
 
 class DigitalAssetUploadView(StoreScopedMixin, APIView):
@@ -289,7 +312,13 @@ class PublicStorefrontView(PublicStoreMixin, APIView):
         categories = Category.objects.filter(store=store, is_active=True).order_by("position", "id")
         return Response(
             {
-                "store": {"id": store.id, "name": store.name, "slug": store.slug, "currency": store.currency, "settings": store.settings},
+                "store": {
+                    "id": store.id,
+                    "name": store.name,
+                    "slug": store.slug,
+                    "currency": store.currency,
+                    "tracking": public_tracking_config(store),
+                },
                 "categories": CategorySerializer(categories, many=True).data,
                 "products": [public_product_payload(p) for p in products],
             }

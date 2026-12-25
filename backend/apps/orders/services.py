@@ -164,6 +164,18 @@ def checkout(store, cart_token, data, request=None):
     from apps.webhooks.services import emit_event
 
     emit_event(store, "order.created", "order", order.id, {"order_id": order.id, "number": order.number, "status": order.status, "total": str(order.total), "execution_type": execution_type})
+    from apps.orders.sheets import schedule_order_row
+
+    schedule_order_row(order)
+    try:
+        from apps.marketing.services import record_order_event
+
+        visitor_id = data.get("visitor_id") or (request.headers.get("X-Visitor-Id") if request is not None else "") or ""
+        record_order_event(order, "OrderCreated", visitor_id=visitor_id or None)
+    except Exception:
+        import logging
+
+        logging.getLogger(__name__).exception("marketing OrderCreated hook failed", extra={"order_id": order.id})
     return order
 
 
@@ -299,6 +311,9 @@ def create_manual_order(store, data, actor=None, request=None):
     from apps.webhooks.services import emit_event
 
     emit_event(store, "order.created", "order", order.id, {"order_id": order.id, "number": order.number, "status": order.status, "total": str(order.total), "execution_type": "physical"})
+    from apps.orders.sheets import schedule_order_row
+
+    schedule_order_row(order)
     return order
 
 
@@ -326,6 +341,8 @@ def approve_digital_payment(order, actor=None, request=None, reissue=False):
         raise PricingError("Payment approval is only supported for digital orders.")
     if order.status == "cancelled":
         raise PricingError("Cannot approve payment for a cancelled order.")
+    if reissue and order.payment_status != "approved":
+        raise PricingError("Only an approved payment can be reissued.")
     if order.payment_status == "approved" and not reissue:
         raise PricingError("Payment is already approved; use reissue to generate a new download link.")
     now = timezone.now()
@@ -337,8 +354,9 @@ def approve_digital_payment(order, actor=None, request=None, reissue=False):
         request, order.store, "order.payment_approved", order,
         after={"payment_status": "approved", "reissue": reissue, "token_prefix": token.token_prefix},
     )
-    from apps.marketing.services import record_order_purchase
+    from apps.marketing.services import record_order_event, record_order_purchase
 
+    record_order_event(order, "OrderConfirmed")
     record_order_purchase(order)
     return raw, token
 

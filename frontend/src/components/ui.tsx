@@ -21,10 +21,11 @@ export function Button({ variant = "default", size = "md", loading, icon: Icon, 
 }
 
 /* ------------------------------- Surfaces ------------------------------- */
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
+export function PageHeader({ title, subtitle, actions, eyebrow }: { title: string; subtitle?: string; actions?: ReactNode; eyebrow?: string }) {
   return (
     <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div>
+        {eyebrow ? <p className="mb-1 text-xs font-semibold lg:hidden" style={{ color: "var(--tj-text-secondary)" }}>{eyebrow}</p> : null}
         <h1 className="text-2xl font-bold tracking-tight sm:text-[1.7rem]" style={{ color: "var(--tj-text)" }}>{title}</h1>
         {subtitle ? <p className="mt-1 text-sm" style={{ color: "var(--tj-text-secondary)" }}>{subtitle}</p> : null}
       </div>

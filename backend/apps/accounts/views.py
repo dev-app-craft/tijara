@@ -13,7 +13,7 @@ from apps.accounts.serializers import (
     RegisterSerializer, StoreSerializer, UserSerializer,
 )
 from apps.accounts.services import log_audit, register_merchant, unique_slug
-from common.access import ROLE_PERMISSIONS, get_merchant_access, get_store_access, has_perm
+from common.access import ROLE_PERMISSIONS, get_merchant_access, get_store_access, has_perm, require_merchant_wide
 from common.errors import error_response
 from common.pagination import StandardCursorPagination
 
@@ -92,12 +92,20 @@ class MeView(APIView):
 
 class StoreListCreateView(APIView):
     def get(self, request):
-        qs = Store.objects.filter(merchant__memberships__user=request.user, merchant__memberships__is_active=True).distinct().order_by("id")
+        merchant_ids = Membership.objects.filter(
+            user=request.user, is_active=True, store__isnull=True,
+        ).values_list("merchant_id", flat=True)
+        store_ids = Membership.objects.filter(
+            user=request.user, is_active=True, store__isnull=False,
+        ).values_list("store_id", flat=True)
+        qs = Store.objects.filter(Q(merchant_id__in=merchant_ids) | Q(id__in=store_ids)).distinct().order_by("id")
         return Response(StoreSerializer(qs, many=True).data)
 
     def post(self, request):
-        membership = Membership.objects.filter(user=request.user, is_active=True).select_related("merchant").order_by("id").first()
-        if membership is None or membership.role not in ("owner", "manager"):
+        membership = Membership.objects.filter(
+            user=request.user, is_active=True, store__isnull=True, role__in=("owner", "manager"),
+        ).select_related("merchant").order_by("id").first()
+        if membership is None:
             raise exceptions.PermissionDenied()
         s = StoreSerializer(data=request.data)
         s.is_valid(raise_exception=True)
@@ -133,17 +141,22 @@ class StoreDetailView(APIView):
 
 class StoreMembersView(APIView):
     def get(self, request, store_id):
-        store, _ = get_store_access(request, store_id, "staff.read")
+        store, membership = get_store_access(request, store_id, "staff.read")
+        require_merchant_wide(store.merchant, membership, request)
         qs = Membership.objects.filter(merchant=store.merchant).select_related("user").order_by("id")
         return Response(MemberSerializer(qs, many=True).data)
 
     def post(self, request, store_id):
         store, membership = get_store_access(request, store_id, "staff.invite")
+        require_merchant_wide(store.merchant, membership, request)
         s = MemberSerializer(data=request.data)
         s.is_valid(raise_exception=True)
         role = s.validated_data["role"]
-        if role == "owner" and membership.role != "owner":
-            raise exceptions.PermissionDenied()
+        if membership.role != "owner":
+            actor_perms = ROLE_PERMISSIONS.get(membership.role, set())
+            target_perms = ROLE_PERMISSIONS.get(role, set())
+            if "*" not in actor_perms and not target_perms.issubset(actor_perms):
+                raise exceptions.PermissionDenied()
         user = User.objects.filter(email=s.validated_data["email"].lower()).first()
         if user is None:
             return error_response("validation_error", "User must register before being added.", 400, {"email": ["No registered user with this email."]})
@@ -162,6 +175,7 @@ class StoreMemberDetailView(APIView):
         store, actor = get_store_access(request, store_id, "staff.invite")
         if actor.role != "owner":
             raise exceptions.PermissionDenied()
+        require_merchant_wide(store.merchant, actor, request)
         m = Membership.objects.filter(pk=member_id, merchant=store.merchant).select_related("user").first()
         if m is None:
             raise exceptions.NotFound()
@@ -184,8 +198,13 @@ class StoreMemberDetailView(APIView):
 
 class StoreAuditView(APIView):
     def get(self, request, store_id):
-        store, _ = get_store_access(request, store_id, "audit.read")
-        qs = AuditLog.objects.filter(merchant=store.merchant).filter(Q(store=store) | Q(store__isnull=True)).select_related("actor")
+        store, membership = get_store_access(request, store_id, "audit.read")
+        qs = AuditLog.objects.filter(merchant=store.merchant)
+        if membership.store_id is not None:
+            qs = qs.filter(store=store)
+        else:
+            qs = qs.filter(Q(store=store) | Q(store__isnull=True))
+        qs = qs.select_related("actor")
         paginator = StandardCursorPagination()
         page = paginator.paginate_queryset(qs, request, view=self)
         return paginator.get_paginated_response(AuditLogSerializer(page, many=True).data)

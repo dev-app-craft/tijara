@@ -67,14 +67,20 @@ class PublicFunnelSerializer(serializers.ModelSerializer):
     product = serializers.SerializerMethodField()
     store = serializers.SerializerMethodField()
     page_config = serializers.SerializerMethodField()
+    tracking = serializers.SerializerMethodField()
 
     class Meta:
         model = Funnel
         fields = [
             "id", "title", "slug", "status", "product", "store", "sales_config",
-            "page_config", "theme_config", "custom_css", "blocks", "thank_you_blocks",
+            "page_config", "tracking", "theme_config", "custom_css", "blocks", "thank_you_blocks",
             "published_at", "updated_at",
         ]
+
+    def get_tracking(self, obj):
+        from apps.marketing.services import public_tracking_config
+
+        return public_tracking_config(obj.store, overrides=obj.page_config or {})
 
     def get_product(self, obj):
         return _product_summary(obj.product)
@@ -89,10 +95,14 @@ class PublicFunnelSerializer(serializers.ModelSerializer):
         }
 
     def get_page_config(self, obj):
+        from apps.marketing.services import resolve_store_tracking
+
         config = obj.page_config or {}
+        tracking = resolve_store_tracking(obj.store, overrides=config)
         return {
-            "meta_pixel": config.get("meta_pixel") or {},
-            "tiktok_pixel": config.get("tiktok_pixel") or {},
-            "ga4": config.get("ga4") or {},
+            "meta_pixel": tracking["meta_pixel"],
+            "tiktok_pixel": tracking["tiktok_pixel"],
+            "ga4": tracking["ga4"],
+            "gtm": tracking["gtm"],
             "seo": config.get("seo") or {},
         }

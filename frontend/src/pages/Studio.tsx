@@ -14,10 +14,6 @@ import { useAuth } from "../lib/auth";
 import { Badge, Button, Card, ConfirmDialog, EmptyState, ErrorState, Field, Modal, PageHeader, SkeletonRows, StatusBadge, TableWrap, Toggle, useToast } from "../components/ui";
 import StorefrontDesign from "./StorefrontDesign";
 
-function WipBadge({ label = "قيد التطوير" }: { label?: string }) {
-  return <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold" style={{ background: "#FEF3C7", color: "#92400E" }}>{label}</span>;
-}
-
 type ProductRef = { id: number; name: string; slug: string; price: string; image: string };
 type Product = { id: number; name: string; price: string };
 type Funnel = {
@@ -784,14 +780,8 @@ function FunnelEditor({
           </Card>
 
           <Card>
-            <h2 className="mb-3 font-bold">البيع الإضافي والشحن وعرض المغادرة</h2>
+            <h2 className="mb-3 font-bold">الشحن وعرض المغادرة</h2>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="منتج الكروس سيل (Cross-sell) — قيد التطوير" hint="يُحفظ الإعداد فقط حالياً ولا يُقترح على الزائر بعد.">
-                <select className="tj-select w-full" value={sales.cross_sell_product_id ? String(sales.cross_sell_product_id) : ""} onChange={(e) => setSales({ ...sales, cross_sell_product_id: e.target.value ? Number(e.target.value) : null })}>
-                  <option value="">بدون</option>
-                  {products.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
-              </Field>
               <Field label="نمط الشحن">
                 <select className="tj-select w-full" value={sales.shipping.mode || "store"} onChange={(e) => setSales({ ...sales, shipping: { ...sales.shipping, mode: e.target.value as "store" | "custom" } })}>
                   <option value="store">إعدادات المتجر</option>
@@ -804,21 +794,6 @@ function FunnelEditor({
               <Field label="شحن مجاني فوق (دج)"><input className="tj-input w-full" type="number" min="0" step="0.01" value={sales.shipping.free_threshold ?? ""} onChange={(e) => setSales({ ...sales, shipping: { ...sales.shipping, free_threshold: e.target.value } })} disabled={sales.shipping.mode !== "custom"} /></Field>
               <Field label="توصيل للمنزل (دج)"><input className="tj-input w-full" type="number" min="0" step="0.01" value={sales.shipping.home_cost ?? ""} onChange={(e) => setSales({ ...sales, shipping: { ...sales.shipping, home_cost: e.target.value } })} disabled={sales.shipping.mode !== "custom"} /></Field>
               <Field label="مكتب التوصيل (دج)"><input className="tj-input w-full" type="number" min="0" step="0.01" value={sales.shipping.stopdesk_cost ?? ""} onChange={(e) => setSales({ ...sales, shipping: { ...sales.shipping, stopdesk_cost: e.target.value } })} disabled={sales.shipping.mode !== "custom"} /></Field>
-            </div>
-            <div className="mt-4 rounded-xl p-3" style={{ background: "var(--tj-surface)" }}>
-              <div className="mb-3 flex items-center justify-between gap-2">
-                <div>
-                  <p className="flex flex-wrap items-center gap-2 text-sm font-semibold" style={{ color: "var(--tj-text)" }}>عرض عند مغادرة الصفحة (Exit-intent) <WipBadge /></p>
-                  <p className="text-xs" style={{ color: "var(--tj-text-muted)" }}>يُحفظ الإعداد فقط حالياً ولا تظهر النافذة للزائر بعد.</p>
-                </div>
-                <Toggle checked={Boolean(sales.exit_intent.enabled)} onChange={(v) => setSales({ ...sales, exit_intent: { ...sales.exit_intent, enabled: v } })} label="تفعيل عرض المغادرة" />
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="عنوان العرض"><input className="tj-input w-full" value={sales.exit_intent.title || ""} onChange={(e) => setSales({ ...sales, exit_intent: { ...sales.exit_intent, title: e.target.value } })} disabled={!sales.exit_intent.enabled} /></Field>
-                <Field label="كود الخصم"><input className="tj-input w-full" dir="ltr" value={sales.exit_intent.coupon_code || ""} onChange={(e) => setSales({ ...sales, exit_intent: { ...sales.exit_intent, coupon_code: e.target.value } })} disabled={!sales.exit_intent.enabled} /></Field>
-                <Field label="نسبة الخصم %"><input className="tj-input w-full" type="number" min="0" max="100" value={sales.exit_intent.discount_percent ?? ""} onChange={(e) => setSales({ ...sales, exit_intent: { ...sales.exit_intent, discount_percent: e.target.value } })} disabled={!sales.exit_intent.enabled} /></Field>
-                <Field label="نص العرض"><input className="tj-input w-full" value={sales.exit_intent.offer_text || ""} onChange={(e) => setSales({ ...sales, exit_intent: { ...sales.exit_intent, offer_text: e.target.value } })} disabled={!sales.exit_intent.enabled} /></Field>
-              </div>
             </div>
             <div className="mt-5 flex justify-end">
               <Button variant="primary" loading={saving} icon={CheckCircle2} onClick={() => void saveSales()}>حفظ إعدادات البيع</Button>
@@ -856,14 +831,9 @@ function FunnelEditor({
                   <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">ربط Google Sheets</p>
                   <Toggle checked={Boolean(pageConfig.google_sheets?.enabled)} onChange={(v) => setPageConfig({ ...pageConfig, google_sheets: { ...pageConfig.google_sheets, enabled: v } })} label="تفعيل Google Sheets" />
                 </div>
-                <Field label="رابط جدول Google Sheets">
-                  <input className="tj-input w-full" dir="ltr" value={pageConfig.google_sheets?.sheet_url || ""} onChange={(e) => setPageConfig({ ...pageConfig, google_sheets: { ...pageConfig.google_sheets, sheet_url: e.target.value } })} placeholder="https://docs.google.com/spreadsheets/..." disabled={!pageConfig.google_sheets?.enabled} />
+                <Field label="رابط Webhook (Google Apps Script أو Make/Zapier)" hint="تُرسل صفوف الطلبات إلى نفس الرابط. لإرسال طلبات المتجر العامة أيضاً، اضبط الرابط في إعدادات المتجر.">
+                  <input className="tj-input w-full" dir="ltr" value={pageConfig.google_sheets?.webhook_url || ""} onChange={(e) => setPageConfig({ ...pageConfig, google_sheets: { ...pageConfig.google_sheets, webhook_url: e.target.value } })} placeholder="https://script.google.com/macros/s/.../exec" disabled={!pageConfig.google_sheets?.enabled} />
                 </Field>
-                <div className="mt-3">
-                  <Field label="رابط Webhook (اختياري)">
-                    <input className="tj-input w-full" dir="ltr" value={pageConfig.google_sheets?.webhook_url || ""} onChange={(e) => setPageConfig({ ...pageConfig, google_sheets: { ...pageConfig.google_sheets, webhook_url: e.target.value } })} placeholder="https://..." disabled={!pageConfig.google_sheets?.enabled} />
-                  </Field>
-                </div>
               </div>
               <div className="rounded-xl border p-3" style={{ borderColor: "var(--tj-border)" }}>
                 <p className="mb-1 text-sm font-semibold">الحماية من السبام</p>

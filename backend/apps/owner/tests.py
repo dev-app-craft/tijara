@@ -181,6 +181,36 @@ class OwnerBillingTests(TijaraAPITestCase):
         self.assertEqual(r.data["status"], "rejected")
         self.assertEqual(r.data["rejection_reason"], "Receipt unreadable")
 
+    def test_payment_receipt_download_is_access_controlled(self):
+        r = self.submit_payment("REF-RECEIPT-1")
+        self.assertEqual(r.status_code, 201, r.data)
+        payment_id = r.data["id"]
+        url = f"/api/v1/billing/payment-requests/{payment_id}/receipt"
+        self.assertEqual(r.data["receipt_url"], url)
+
+        # anonymous and unrelated merchants cannot fetch the file
+        self.assertEqual(self.client.get(url).status_code, 401)
+        other = self.register("receipt-other@example.com", "Other", "Other Store")
+        self.assertEqual(self.client.get(url, **self.auth(other["token"])).status_code, 404)
+
+        # a member scoped to one store cannot read merchant billing documents
+        staff = User.objects.create_user(email="receipt-staff@example.com", password="StrongPass!234")
+        Membership.objects.create(user=staff, merchant_id=self.merchant_id, store_id=self.store_id, role="owner", is_active=True)
+        staff_token = Token.objects.create(user=staff).key
+        self.assertEqual(self.client.get(url, **self.auth(staff_token)).status_code, 404)
+
+        # the owning merchant and an owner user can download it
+        r = self.client.get(url, **self.auth(self.token))
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r["Content-Disposition"].split(";")[0], "attachment")
+        self.assertEqual(b"".join(r.streaming_content), PNG_BYTES)
+        sup_token = Token.objects.create(user=self.super_user).key
+        self.assertEqual(self.client.get(url, **self.auth(sup_token)).status_code, 200)
+
+        # direct media URL is not public
+        name = PaymentRequest.objects.get(pk=payment_id).receipt_file.name
+        self.assertEqual(self.client.get(f"/media/{name}").status_code, 404)
+
     # 4. plan limits and features
     def test_plan_limits_and_features(self):
         Merchant_sub = Merchant.objects.get(pk=self.merchant_id)

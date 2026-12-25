@@ -203,7 +203,7 @@ class RejectPaymentView(APIView):
 
 class ReissueDownloadView(APIView):
     def post(self, request, store_id, order_id):
-        store, _ = get_store_access(request, store_id, "orders.write")
+        store, _ = get_store_access(request, store_id, "finance.manage")
         order = Order.objects.filter(pk=order_id, store=store).first()
         if order is None:
             raise exceptions.NotFound()
@@ -220,7 +220,10 @@ class PublicCheckoutView(APIView):
     def post(self, request, slug):
         store = get_object_or_404(Store, slug=slug, is_active=True)
         order = checkout(store, request.data.get("cart_token"), request.data, request=request)
-        return Response(OrderSerializer(_orders_qs(store).get(pk=order.pk)).data, status=201)
+        data = OrderSerializer(_orders_qs(store).get(pk=order.pk)).data
+        data["tracking_event_id"] = f"order-{order.id}-created"
+        data["currency"] = store.currency
+        return Response(data, status=201)
 
 
 class DownloadView(APIView):
@@ -266,6 +269,9 @@ class StoreOrderConfirmView(APIView):
             order.items.filter(requires_shipping=True).update(status="confirmed")
             OrderStatusHistory.objects.create(order=order, from_status=before, to_status="confirmed", actor=request.user, reason="Order confirmed")
         log_audit(request, store, "order.confirmed", order, before={"status": before}, after={"status": order.status, "stock_status": order.stock_status})
+        from apps.marketing.services import record_order_event
+
+        record_order_event(order, "OrderConfirmed")
         return Response(OrderSerializer(_orders_qs(store).get(pk=order.pk)).data)
 
 
@@ -377,17 +383,21 @@ class StoreInventoryListView(APIView):
 
 class ShippingProvidersView(APIView):
     def get(self, request, store_id):
-        from apps.shipping.adapters import ADAPTERS
+        from apps.shipping.adapters import ADAPTERS, mock_allowed
         from apps.shipping.models import PROVIDER_CHOICES, ShippingIntegration
 
         store, _ = get_store_access(request, store_id, "shipping.read")
+        allow_mock = mock_allowed()
         active = dict(ShippingIntegration.objects.filter(store=store, is_active=True).values_list("provider", "is_default"))
-        modes = {p: ("mock" if (s or {}).get("mode") == "mock" else "live") for p, s in ShippingIntegration.objects.filter(store=store, is_active=True).values_list("provider", "settings")}
+        modes = {p: ("mock" if allow_mock and (s or {}).get("mode") == "mock" else "live") for p, s in ShippingIntegration.objects.filter(store=store, is_active=True).values_list("provider", "settings")}
         credential_keys = {p: sorted((c or {}).keys()) for p, c in ShippingIntegration.objects.filter(store=store).values_list("provider", "credentials")}
         data = []
         for code, adapter_cls in ADAPTERS.items():
+            if code == "mock" and not allow_mock:
+                continue
             data.append({
                 "provider": code,
+                "mock_allowed": allow_mock,
                 "name": dict(PROVIDER_CHOICES).get(code, code),
                 "verification_status": getattr(adapter_cls, "status", "UNKNOWN"),
                 "is_configured": code in active,
@@ -402,9 +412,12 @@ class ShippingProvidersView(APIView):
 
 class ShippingIntegrationView(APIView):
     def _get(self, store, provider):
+        from apps.shipping.adapters import mock_allowed
         from apps.shipping.models import PROVIDER_CHOICES, ShippingIntegration
 
         if provider not in {c for c, _ in PROVIDER_CHOICES}:
+            raise exceptions.NotFound()
+        if provider == "mock" and not mock_allowed():
             raise exceptions.NotFound()
         return ShippingIntegration.objects.filter(store=store, provider=provider).first()
 
@@ -421,6 +434,8 @@ class ShippingIntegrationView(APIView):
         from django.db import transaction
 
         from apps.orders.serializers import ShippingIntegrationSerializer
+        from apps.shipping.adapters import mock_allowed
+        from apps.shipping.crypto import encrypt_value
         from apps.shipping.models import PROVIDER_CHOICES, ShippingIntegration
 
         store, _ = get_store_access(request, store_id, "shipping.manage")
@@ -443,17 +458,19 @@ class ShippingIntegrationView(APIView):
                 for key, value in incoming.items():
                     if value is None or value == "********":
                         continue
-                    merged[str(key)] = str(value)
+                    merged[str(key)] = encrypt_value(str(value))
                 integration.credentials = merged
             if "settings" in request.data:
                 settings_in = request.data.get("settings") or {}
                 if not isinstance(settings_in, dict):
                     raise exceptions.ValidationError({"settings": ["Must be an object."]})
+                if settings_in.get("mode") == "mock" and not mock_allowed():
+                    raise exceptions.ValidationError({"settings": ["Mock mode is disabled in production."]})
                 integration.settings = settings_in
             if "webhook_secret" in request.data:
                 secret = str(request.data.get("webhook_secret") or "")
                 if secret != "********":
-                    integration.webhook_secret = secret[:128]
+                    integration.webhook_secret = encrypt_value(secret[:128])
             if "is_active" in request.data:
                 integration.is_active = bool(request.data["is_active"])
             if "is_default" in request.data:

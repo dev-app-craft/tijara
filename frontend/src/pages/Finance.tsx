@@ -42,6 +42,21 @@ export default function FinancePage() {
   const [reportLoading, setReportLoading] = useState(false);
   const [reportErr, setReportErr] = useState<string | null>(null);
   const [reportTitle, setReportTitle] = useState("");
+  const [pdfBusy, setPdfBusy] = useState(false);
+  async function downloadReportPdf() {
+    setPdfBusy(true);
+    try {
+      const token = getToken();
+      const res = await fetch(`/api/v1/stores/${storeId}/finance/report.pdf?from=${applied.from}&to=${applied.to}`, { headers: token ? { Authorization: `Token ${token}` } : {} });
+      if (!res.ok) throw new Error(`Request failed (${res.status})`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url; a.download = `finance-report-${applied.from}-${applied.to}.pdf`; a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) { toast.push("error", errorMessage(e)); }
+    finally { setPdfBusy(false); }
+  }
   async function runReport() {
     setReportLoading(true); setReportErr(null);
     try { setReport(await api<Report>(`/api/v1/stores/${storeId}/reports/${reportType}?from=${applied.from}&to=${applied.to}`)); }
@@ -55,6 +70,7 @@ export default function FinancePage() {
           <div><label className="tj-label" htmlFor="fin-from">{t("finance.from")}</label><input id="fin-from" type="date" className="tj-input !w-auto" dir="ltr" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
           <div><label className="tj-label" htmlFor="fin-to">{t("finance.to")}</label><input id="fin-to" type="date" className="tj-input !w-auto" dir="ltr" value={to} onChange={(e) => setTo(e.target.value)} /></div>
           <Button variant="primary" onClick={() => setApplied({ from, to })}>{t("finance.apply")}</Button>
+          {can("finance.read") ? <Button icon={Download} loading={pdfBusy} onClick={() => void downloadReportPdf()}>تصدير PDF</Button> : null}
         </div>
       } />
 

@@ -94,3 +94,7 @@ jobs:
         run: docker compose config --quiet
         env:
           POSTGRES_PASSWORD: ci-only
+      - name: Build backend image
+        run: docker build --tag tijara-backend:ci ./backend
+      - name: Build frontend image
+        run: docker build --tag tijara-frontend:ci ./frontend

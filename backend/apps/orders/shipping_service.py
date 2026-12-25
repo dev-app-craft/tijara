@@ -134,6 +134,9 @@ def create_shipment(store, order_id, provider, actor=None, request=None):
 
     emit_event(store, "shipment.created", "shipment", shipment.id, {"order_id": order.id, "tracking_number": shipment.tracking_number, "provider": provider})
     emit_event(store, "order.shipment_created", "order", order.id, {"order_id": order.id, "status": "shipment_created"})
+    from apps.marketing.services import record_order_event
+
+    record_order_event(order, "OrderShipped")
     return shipment
 
 
@@ -307,6 +310,7 @@ MAX_CLOCK_SKEW_SECONDS = 300
 
 
 def _authenticate_webhook(provider, raw_body, headers):
+    """Return (payload, integration). Integration is set only when the signature identifies a store."""
     if provider not in PROVIDER_CODES:
         raise exceptions.NotFound()
     if provider == "mock":
@@ -318,18 +322,19 @@ def _authenticate_webhook(provider, raw_body, headers):
         last_error = None
         for integration in integrations:
             try:
-                return get_adapter("mock", integration).verify_webhook(raw_body, headers)
+                payload = get_adapter("mock", integration).verify_webhook(raw_body, headers)
+                return payload, integration
             except exceptions.APIException as exc:
                 last_error = exc
         raise last_error or exceptions.AuthenticationFailed("Invalid webhook signature.")
     adapter = get_adapter(provider)
-    return adapter.verify_webhook(raw_body, headers)
+    return adapter.verify_webhook(raw_body, headers), None
 
 
 @transaction.atomic
 def process_shipping_webhook(provider, raw_body, headers, request=None):
     try:
-        payload = _authenticate_webhook(provider, raw_body, headers)
+        payload, integration = _authenticate_webhook(provider, raw_body, headers)
     except exceptions.APIException as exc:
         if getattr(exc, "status_code", 500) in (401, 403):
             try:
@@ -342,13 +347,14 @@ def process_shipping_webhook(provider, raw_body, headers, request=None):
     tracking = str(payload["tracking_number"])
     status = str(payload["status"]).strip().lower()
     occurred_at = payload["occurred_at"]
-    shipment = (
+    shipments = (
         Shipment.objects.select_for_update()
         .select_related("order", "order__store")
         .filter(provider=provider, tracking_number=tracking)
-        .order_by("-id")
-        .first()
     )
+    if integration is not None:
+        shipments = shipments.filter(order__store_id=integration.store_id)
+    shipment = shipments.order_by("-id").first()
     if shipment is None:
         raise exceptions.NotFound("Shipment not found.")
     if ShipmentEvent.objects.filter(provider=provider, event_id=event_id).exists():
@@ -392,7 +398,8 @@ def process_shipping_webhook(provider, raw_body, headers, request=None):
 
     emit_event(order.store, f"order.{order.status}", "order", order.id, {"order_id": order.id, "status": order.status, "tracking_number": shipment.tracking_number})
     if status == "delivered":
-        from apps.marketing.services import record_order_purchase
+        from apps.marketing.services import record_order_event, record_order_purchase
 
+        record_order_event(order, "OrderDelivered")
         record_order_purchase(order)
     return {"status": "applied", "applied": True, "event_id": event.id, "order_status": order.status}

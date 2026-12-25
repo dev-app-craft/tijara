@@ -30,6 +30,7 @@ billing_urlpatterns = [
     path("subscription", billing_views.BillingSubscriptionView.as_view()),
     path("payment-requests", billing_views.BillingPaymentRequestListCreateView.as_view()),
     path("payment-requests/<int:payment_id>", billing_views.BillingPaymentRequestDetailView.as_view()),
+    path("payment-requests/<int:payment_id>/receipt", billing_views.PaymentReceiptDownloadView.as_view()),
     path("payment-requests/<int:payment_id>/whatsapp", billing_views.BillingPaymentRequestWhatsappView.as_view()),
     path("redeem-code", billing_views.BillingRedeemCodeView.as_view()),
 ]

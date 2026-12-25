@@ -278,6 +278,19 @@ class ReturnsCrmFinanceTests(TijaraAPITestCase):
         r = self.client.get(f"/api/v1/stores/{self.store_id}/finance/kpis", **self.auth(inventory))
         self.assertEqual(r.status_code, 403)
 
+    def test_finance_report_pdf_reflects_store_data(self):
+        self._product(price="1000.00", stock=5)
+        self._delivered_order(quantity=2, price="1000.00")
+        url = f"/api/v1/stores/{self.store_id}/finance/report.pdf?from=2026-01-01&to=2026-12-31"
+        self.assertEqual(self.client.get(url).status_code, 401)
+        r = self.client.get(url, **self.auth(self.token))
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r["Content-Type"], "application/pdf")
+        self.assertIn("attachment", r["Content-Disposition"])
+        self.assertIn("finance-report-", r["Content-Disposition"])
+        self.assertTrue(r.content.startswith(b"%PDF"))
+        self.assertGreater(len(r.content), 1000)
+
     def test_kpi_math_estimated_flag_and_pdf_document(self):
         detail, _, _ = self._delivered_order(quantity=2)
         product_id = detail["items"][0]["product"]
@@ -328,3 +341,66 @@ class ReturnsCrmFinanceTests(TijaraAPITestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r["Content-Type"], "application/pdf")
         self.assertTrue(r.content.startswith(b"%PDF"))
+
+        r = self.client.get(
+            f"/api/v1/stores/{self.store_id}/finance/report.pdf?from=2026-01-01&to=2026-12-31", **self.auth(self.token),
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r["Content-Type"], "application/pdf")
+        self.assertIn("attachment", r["Content-Disposition"])
+        self.assertTrue(r.content.startswith(b"%PDF"))
+        self.assertGreater(len(r.content), 1000)
+
+
+class FinanceRBACTests(TijaraAPITestCase):
+    FINANCE_PATHS = ("finance/kpis", "finance/report.pdf", "reports/products", "reports/store", "reports/shipping")
+
+    def setUp(self):
+        self.owner = self.register("owner@example.com", "Alpha", "Alpha Store")
+        self.store_id = self.owner["store"]["id"]
+        self.merchant_id = self.owner["merchant"]["id"]
+        r = self.client.post(
+            "/api/v1/stores", {"name": "Store B", "slug": "store-b"}, format="json", **self.auth(self.owner["token"]),
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+        self.store_b = r.data["id"]
+
+    def _member(self, role, email, store_id=None):
+        user = User.objects.create_user(email=email, password="StrongPass!234", full_name=role.title())
+        Membership.objects.create(user=user, merchant_id=self.merchant_id, role=role, store_id=store_id)
+        r = self.client.post("/api/v1/auth/login", {"email": email, "password": "StrongPass!234"}, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        return r.data["token"]
+
+    def test_viewer_and_order_staff_cannot_read_financial_data(self):
+        for role in ("viewer", "order_staff"):
+            token = self._member(role, f"{role}-finance@example.com")
+            for path in self.FINANCE_PATHS:
+                r = self.client.get(f"/api/v1/stores/{self.store_id}/{path}", **self.auth(token))
+                self.assertEqual(r.status_code, 403, (role, path, r.data))
+
+    def test_finance_role_can_read_financial_data(self):
+        token = self._member("finance", "finance-role@example.com")
+        for path in self.FINANCE_PATHS:
+            r = self.client.get(f"/api/v1/stores/{self.store_id}/{path}", **self.auth(token))
+            self.assertEqual(r.status_code, 200, (path, r.status_code, r.get("Content-Type")))
+        r = self.client.get(f"/api/v1/stores/{self.store_id}/finance/report.pdf", **self.auth(token))
+        self.assertEqual(r["Content-Type"], "application/pdf")
+        self.assertTrue(r.content.startswith(b"%PDF"))
+
+    def test_store_scoped_finance_member_cannot_cross_store_or_billing(self):
+        token = self._member("finance", "scoped-finance@example.com", store_id=self.store_id)
+        self.assertEqual(self.client.get(f"/api/v1/stores/{self.store_id}/finance/kpis", **self.auth(token)).status_code, 200)
+        self.assertEqual(self.client.get(f"/api/v1/stores/{self.store_b}/finance/kpis", **self.auth(token)).status_code, 404)
+        self.assertEqual(self.client.get(f"/api/v1/stores/{self.store_b}/finance/report.pdf", **self.auth(token)).status_code, 404)
+        self.assertEqual(self.client.get("/api/v1/billing/subscription", **self.auth(token)).status_code, 403)
+
+    def test_store_scoped_finance_member_cannot_read_other_store_reports(self):
+        token = self._member("finance", "scoped-reports@example.com", store_id=self.store_id)
+        for report in ("products", "shipping", "store"):
+            own = self.client.get(f"/api/v1/stores/{self.store_id}/reports/{report}", **self.auth(token))
+            self.assertEqual(own.status_code, 200, (report, own.data))
+            foreign = self.client.get(f"/api/v1/stores/{self.store_b}/reports/{report}", **self.auth(token))
+            self.assertEqual(foreign.status_code, 404, (report, foreign.data))
+        self.assertEqual(self.client.get(f"/api/v1/stores/{self.store_b}/reports/unknown", **self.auth(token)).status_code, 404)
+        self.assertEqual(self.client.get(f"/api/v1/stores/{self.store_id}/reports/unknown", **self.auth(token)).status_code, 404)

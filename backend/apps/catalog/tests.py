@@ -174,6 +174,34 @@ class CatalogAndCheckoutTests(TijaraAPITestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.data["order"]["payment_status"], "rejected")
 
+    def test_video_and_url_media_can_be_added_and_deleted(self):
+        product = self.create_product(self.token, self.store_id, name="Clip product")
+        r = self.client.post(
+            f"/api/v1/stores/{self.store_id}/products/{product['id']}/media",
+            {"file": SimpleUploadedFile("clip.mp4", b"\x00\x00\x00\x18ftypmp42" + b"0" * 30, content_type="video/mp4")},
+            format="multipart", **self.auth(self.token),
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(r.data["kind"], "video")
+        video_id = r.data["id"]
+        r = self.client.post(
+            f"/api/v1/stores/{self.store_id}/products/{product['id']}/media",
+            {"url": "https://cdn.example.com/demo.mp4", "alt": "Demo"}, format="json", **self.auth(self.token),
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(r.data["kind"], "video")
+        self.assertEqual(r.data["url"], "https://cdn.example.com/demo.mp4")
+        r = self.client.post(
+            f"/api/v1/stores/{self.store_id}/products/{product['id']}/media",
+            {"url": "javascript:alert(1)"}, format="json", **self.auth(self.token),
+        )
+        self.assertEqual(r.status_code, 400)
+        r = self.client.delete(
+            f"/api/v1/stores/{self.store_id}/products/{product['id']}/media/{video_id}", **self.auth(self.token),
+        )
+        self.assertEqual(r.status_code, 204)
+        self.assertFalse(ProductMedia.objects.filter(pk=video_id).exists())
+
     def test_media_and_digital_uploads_are_validated(self):
         product = self.create_product(self.token, self.store_id, name="P")
         r = self.client.post(
@@ -189,6 +217,35 @@ class CatalogAndCheckoutTests(TijaraAPITestCase):
         )
         self.assertEqual(r.status_code, 201, r.data)
         self.assertTrue(ProductMedia.objects.filter(product_id=product["id"]).exists())
+
+        r = self.client.post(
+            f"/api/v1/stores/{self.store_id}/products/{product['id']}/media",
+            {"file": SimpleUploadedFile("clip.mp4", b"\x00\x00\x00\x18ftypmp42" + b"0" * 30, content_type="video/mp4")},
+            format="multipart", **self.auth(self.token),
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(r.data["kind"], "video")
+        video_id = r.data["id"]
+
+        r = self.client.post(
+            f"/api/v1/stores/{self.store_id}/products/{product['id']}/media",
+            {"url": "https://cdn.example.com/demo.mp4", "alt": "Demo clip"},
+            format="json", **self.auth(self.token),
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+        self.assertEqual(r.data["kind"], "video")
+        self.assertEqual(r.data["url"], "https://cdn.example.com/demo.mp4")
+        r = self.client.post(
+            f"/api/v1/stores/{self.store_id}/products/{product['id']}/media",
+            {"url": "javascript:alert(1)"}, format="json", **self.auth(self.token),
+        )
+        self.assertEqual(r.status_code, 400)
+
+        r = self.client.delete(
+            f"/api/v1/stores/{self.store_id}/products/{product['id']}/media/{video_id}", **self.auth(self.token),
+        )
+        self.assertEqual(r.status_code, 204)
+        self.assertFalse(ProductMedia.objects.filter(pk=video_id).exists())
 
         digital = self.create_product(self.token, self.store_id, name="D", kind="digital")
         for name, content in [("virus.exe", b"MZ..."), ("evil.pdf", b"not pdf")]:
@@ -232,3 +289,110 @@ class CatalogAndCheckoutTests(TijaraAPITestCase):
         self.assertEqual(names, ["Live"])
         r = self.client.get(f"/api/v1/storefront/{self.slug}/products/draft")
         self.assertEqual(r.status_code, 404)
+
+    def _digital_asset_product(self):
+        digital = self.create_product(self.token, self.store_id, name="Course", kind="digital", price="2500.00")
+        r = self.client.post(
+            f"/api/v1/stores/{self.store_id}/products/{digital['id']}/digital-asset",
+            {"file": SimpleUploadedFile("course.pdf", b"%PDF-1.4 private course", content_type="application/pdf")},
+            format="multipart", **self.auth(self.token),
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+        return digital
+
+    def _digital_order(self, product):
+        cart = self.new_cart(self.slug)
+        self.add_to_cart(self.slug, cart, product["id"], 1)
+        r = self.client.post(
+            f"/api/v1/storefront/{self.slug}/checkout",
+            {"cart_token": cart, "customer_name": "Buyer", "phone": "0660112233", "email": "buyer@example.com"},
+            format="json",
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+        return r.data["id"]
+
+    def _role_token(self, role, email):
+        user = User.objects.create_user(email=email, password="StrongPass!234")
+        Membership.objects.create(merchant_id=self.owner["merchant"]["id"], user=user, role=role)
+        r = self.client.post("/api/v1/auth/login", {"email": email, "password": "StrongPass!234"}, format="json")
+        self.assertEqual(r.status_code, 200, r.data)
+        return r.data["token"]
+
+    def test_reissue_download_requires_approved_payment_and_finance_permission(self):
+        product = self._digital_asset_product()
+        order_id = self._digital_order(product)
+        url = f"/api/v1/stores/{self.store_id}/orders/{order_id}/reissue-download"
+        r = self.client.post(url, {}, format="json")
+        self.assertEqual(r.status_code, 401)
+        r = self.client.post(url, {}, format="json", **self.auth(self.token))
+        self.assertEqual(r.status_code, 400, r.data)
+        self.assertEqual(DownloadToken.objects.filter(order_id=order_id).count(), 0)
+
+        for role in ("manager", "order_staff", "inventory_staff", "viewer"):
+            token = self._role_token(role, f"{role}-reissue@example.com")
+            r = self.client.post(url, {}, format="json", **self.auth(token))
+            self.assertEqual(r.status_code, 403, (role, r.data))
+        finance_token = self._role_token("finance", "finance-reissue@example.com")
+        r = self.client.post(url, {}, format="json", **self.auth(finance_token))
+        self.assertEqual(r.status_code, 400, r.data)
+
+        r = self.client.post(
+            f"/api/v1/stores/{self.store_id}/orders/{order_id}/approve-payment", {}, format="json",
+            **self.auth(self.token),
+        )
+        self.assertEqual(r.status_code, 200, r.data)
+        original = r.data["download_token"]
+        staff_token = self._role_token("order_staff", "staff-reissue@example.com")
+        r = self.client.post(url, {}, format="json", **self.auth(staff_token))
+        self.assertEqual(r.status_code, 403)
+        self.assertEqual(self.client.get(f"/api/v1/downloads/{original}").status_code, 200)
+
+        r = self.client.post(url, {}, format="json", **self.auth(finance_token))
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(self.client.get(f"/api/v1/downloads/{original}").status_code, 410)
+        self.assertEqual(self.client.get(f"/api/v1/downloads/{r.data['download_token']}").status_code, 200)
+
+    def test_reissue_download_is_store_isolated(self):
+        product = self._digital_asset_product()
+        order_id = self._digital_order(product)
+        r = self.client.post(
+            f"/api/v1/stores/{self.store_id}/orders/{order_id}/approve-payment", {}, format="json",
+            **self.auth(self.token),
+        )
+        self.assertEqual(r.status_code, 200, r.data)
+        original = r.data["download_token"]
+        other = self.register("other-reissue@example.com", "Beta", "Beta Store")
+        r = self.client.post(
+            f"/api/v1/stores/{self.store_id}/orders/{order_id}/reissue-download", {}, format="json",
+            **self.auth(other["token"]),
+        )
+        self.assertEqual(r.status_code, 404)
+        r = self.client.post(
+            f"/api/v1/stores/{other['store']['id']}/orders/{order_id}/reissue-download", {}, format="json",
+            **self.auth(other["token"]),
+        )
+        self.assertEqual(r.status_code, 404)
+        self.assertEqual(self.client.get(f"/api/v1/downloads/{original}").status_code, 200)
+
+    def test_reissue_blocked_for_rejected_or_non_digital_orders(self):
+        product = self._digital_asset_product()
+        order_id = self._digital_order(product)
+        base = f"/api/v1/stores/{self.store_id}/orders/{order_id}"
+        r = self.client.post(f"{base}/reject-payment", {"reason": "Invalid receipt"}, format="json", **self.auth(self.token))
+        self.assertEqual(r.status_code, 200)
+        r = self.client.post(f"{base}/reissue-download", {}, format="json", **self.auth(self.token))
+        self.assertEqual(r.status_code, 400, r.data)
+        self.assertEqual(DownloadToken.objects.filter(order_id=order_id, revoked_at__isnull=True).count(), 0)
+
+        physical = self.create_product(self.token, self.store_id, name="Physical")
+        cart = self.new_cart(self.slug)
+        self.add_to_cart(self.slug, cart, physical["id"], 1)
+        r = self.client.post(
+            f"/api/v1/storefront/{self.slug}/checkout", self.physical_checkout_payload(cart), format="json"
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+        r = self.client.post(
+            f"/api/v1/stores/{self.store_id}/orders/{r.data['id']}/reissue-download", {}, format="json",
+            **self.auth(self.token),
+        )
+        self.assertEqual(r.status_code, 400, r.data)

@@ -10,6 +10,7 @@ urlpatterns = [
     path("<int:store_id>/products/<int:product_id>/variants", views.ProductVariantCreateView.as_view()),
     path("<int:store_id>/products/<int:product_id>/variants/<int:variant_id>", views.VariantDetailView.as_view()),
     path("<int:store_id>/products/<int:product_id>/media", views.ProductMediaUploadView.as_view()),
+    path("<int:store_id>/products/<int:product_id>/media/<int:media_id>", views.ProductMediaDeleteView.as_view()),
     path("<int:store_id>/products/<int:product_id>/digital-asset", views.DigitalAssetUploadView.as_view()),
     path("<int:store_id>/coupons", views.CouponListCreateView.as_view()),
     path("<int:store_id>/coupons/<int:coupon_id>", views.CouponDetailView.as_view()),

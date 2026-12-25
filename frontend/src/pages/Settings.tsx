@@ -42,6 +42,7 @@ function StoreTab({ storeId, canWrite }: { storeId: number; canWrite: boolean })
   const toast = useToast();
   const [form, setForm] = useState({ name: "", slug: "", email: "", phone: "", currency: "DZD", timezone: "Africa/Algiers" });
   const [tracking, setTracking] = useState({ meta: "", tiktok: "", ga4: "" });
+  const [sheets, setSheets] = useState({ enabled: false, webhook_url: "" });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -49,6 +50,8 @@ function StoreTab({ storeId, canWrite }: { storeId: number; canWrite: boolean })
       setForm((f) => ({ ...f, name: store.name ?? "", slug: store.slug ?? "", email: (store as any).email ?? "", phone: (store as any).phone ?? "", currency: store.currency ?? "DZD", timezone: (store as any).timezone ?? "Africa/Algiers" }));
       const tr = ((store as any).settings?.tracking ?? {}) as { meta_pixel?: { id?: string }; tiktok_pixel?: { id?: string }; ga4?: { measurement_id?: string; id?: string } };
       setTracking({ meta: tr.meta_pixel?.id ?? "", tiktok: tr.tiktok_pixel?.id ?? "", ga4: tr.ga4?.measurement_id ?? tr.ga4?.id ?? "" });
+      const gs = ((store as any).settings?.google_sheets ?? {}) as { enabled?: boolean; webhook_url?: string };
+      setSheets({ enabled: Boolean(gs.enabled), webhook_url: gs.webhook_url ?? "" });
     }
   }, [store]);
   async function save() {
@@ -59,7 +62,8 @@ function StoreTab({ storeId, canWrite }: { storeId: number; canWrite: boolean })
       if (tracking.meta.trim()) nextTracking.meta_pixel = { id: tracking.meta.trim() };
       if (tracking.tiktok.trim()) nextTracking.tiktok_pixel = { id: tracking.tiktok.trim() };
       if (tracking.ga4.trim()) nextTracking.ga4 = { measurement_id: tracking.ga4.trim() };
-      await api(`/api/v1/stores/${storeId}`, { method: "PATCH", json: { ...form, settings: { ...currentSettings, tracking: nextTracking } } });
+      const nextSheets = { enabled: sheets.enabled, webhook_url: sheets.webhook_url.trim() };
+      await api(`/api/v1/stores/${storeId}`, { method: "PATCH", json: { ...form, settings: { ...currentSettings, tracking: nextTracking, google_sheets: nextSheets } } });
       toast.push("success", t("common.saved")); reloadStore();
     } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   }
@@ -87,6 +91,15 @@ function StoreTab({ storeId, canWrite }: { storeId: number; canWrite: boolean })
             <Field label="TikTok Pixel ID" htmlFor="st-tt"><input id="st-tt" dir="ltr" className="tj-input font-mono" value={tracking.tiktok} disabled={!canWrite} onChange={(e) => setTracking((v) => ({ ...v, tiktok: e.target.value }))} /></Field>
             <Field label="GA4 Measurement ID" htmlFor="st-ga4"><input id="st-ga4" dir="ltr" className="tj-input font-mono" value={tracking.ga4} disabled={!canWrite} onChange={(e) => setTracking((v) => ({ ...v, ga4: e.target.value }))} /></Field>
           </div>
+        </div>
+        <div className="mt-4 border-t pt-4" style={{ borderColor: "var(--tj-border)" }}>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <p className="text-sm font-bold">تصدير كل الطلبات إلى Google Sheets</p>
+            <Toggle checked={sheets.enabled} onChange={(v) => setSheets((s) => ({ ...s, enabled: v }))} label="تفعيل Google Sheets" />
+          </div>
+          <Field label="رابط Webhook (Google Apps Script أو Make/Zapier)" htmlFor="st-sheets" hint="تُرسل طلبات المتجر العام والطلبات اليدوية إلى هذا الرابط.">
+            <input id="st-sheets" dir="ltr" className="tj-input font-mono" value={sheets.webhook_url} disabled={!canWrite || !sheets.enabled} onChange={(e) => setSheets((s) => ({ ...s, webhook_url: e.target.value }))} placeholder="https://script.google.com/macros/s/.../exec" />
+          </Field>
         </div>
         {err ? <p role="alert" className="mt-3 text-sm font-medium" style={{ color: "var(--tj-danger)" }}>{err}</p> : null}
         {canWrite ? <div className="mt-4 flex justify-end"><Button variant="primary" icon={Save} loading={busy} onClick={save} disabled={!form.name}>{t("common.save")}</Button></div> : null}

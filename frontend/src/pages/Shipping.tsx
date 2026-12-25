@@ -9,7 +9,7 @@ import { loadWilayas, wilayaName, type Wilaya } from "../lib/geo";
 import { Badge, Button, Card, CardTitle, EmptyState, ErrorState, Field, Modal, PageHeader, SkeletonRows, StatusBadge, TableWrap, useToast } from "../components/ui";
 import type { OrderRow } from "./Dashboard";
 
-type Provider = { provider: string; name: string; verification_status: string; is_configured: boolean; is_default: boolean; supports_cancel: boolean; supports_webhook: boolean; mode?: string; credential_keys?: string[] };
+type Provider = { provider: string; name: string; verification_status: string; is_configured: boolean; is_default: boolean; supports_cancel: boolean; supports_webhook: boolean; mode?: string; credential_keys?: string[]; mock_allowed?: boolean };
 
 const CREDENTIAL_FIELDS: Record<string, { key: string; label: string }[]> = {
   zr_express: [{ key: "tenant", label: "X-Tenant" }, { key: "api_key", label: "X-Api-Key" }],
@@ -94,23 +94,24 @@ export default function ShippingPage() {
                   <div className="flex flex-wrap gap-1.5">
                     <StatusBadge status={p.verification_status} label={verified ? t("shipping.verified") : blocked ? t("shipping.blocked") : p.verification_status.replaceAll("_", " ").toLowerCase()} />
                     <Badge tone={p.is_configured ? "success" : "neutral"}>{p.is_configured ? t("integrations.connected") : t("integrations.disconnected")}</Badge>
-                    {p.is_default ? <Badge tone="info">Default</Badge> : null}
+                    {p.is_default ? <Badge tone="info">{t("shipping.default")}</Badge> : null}
                   </div>
+                  {blocked ? <p className="text-xs" style={{ color: "var(--tj-text-muted)" }}>{t("shipping.disabledForCarrier")}</p> : null}
                   <dl className="grid grid-cols-2 gap-1 text-xs" style={{ color: "var(--tj-text-secondary)" }}>
                     <div>{t("shipping.supportsCod")}: <strong>{t("common.yes")}</strong></div>
                     <div>{t("shipping.supportsCancel")}: <strong>{p.supports_cancel ? t("common.yes") : t("common.no")}</strong></div>
                     <div>{t("shipping.supportsWebhooks")}: <strong>{p.supports_webhook ? t("common.yes") : t("common.no")}</strong></div>
                   </dl>
                   <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
-                    <Badge tone={p.mode === "mock" ? "warning" : "info"}>{p.mode === "mock" ? "Mock" : "Live"}</Badge>
-                    {p.provider !== "mock" ? <Button size="sm" icon={KeyRound} onClick={() => openConfig(p)}>المفاتيح والوضع</Button> : null}
+                    <Badge tone={p.mode === "mock" ? "warning" : "info"}>{p.mode === "mock" ? t("shipping.modeMock") : t("shipping.modeLive")}</Badge>
+                    {p.provider !== "mock" ? <Button size="sm" icon={KeyRound} onClick={() => openConfig(p)}>{t("shipping.configure")}</Button> : null}
                   </div>
                 </div>
               );
             })}
           </div>
         )}
-        {!providers.loading && !providers.error ? <p className="mt-4 text-xs" style={{ color: "var(--tj-text-muted)" }}>{t("shipping.blocked")}: Yalidine / Ecotrack — {t("integrations.disconnected")}</p> : null}
+        {!providers.loading && !providers.error ? <p className="mt-4 text-xs" style={{ color: "var(--tj-text-muted)" }}>Yalidine / Ecotrack — {t("shipping.disabledForCarrier")}</p> : null}
       </Card>
 
       <Card padded={false}>
@@ -143,21 +144,21 @@ export default function ShippingPage() {
           </div>
         ) : null}
       </Card>
-      <Modal open={!!editing} onClose={() => setEditing(null)} title={editing ? `إعداد ${editing.name}` : ""} size="sm" footer={<><Button onClick={() => setEditing(null)}>{t("common.cancel")}</Button><Button variant="primary" loading={saving} onClick={saveConfig}>{t("common.save")}</Button></>}>
+      <Modal open={!!editing} onClose={() => setEditing(null)} title={editing ? t("shipping.editTitle", { name: editing.name }) : ""} size="sm" footer={<><Button onClick={() => setEditing(null)}>{t("common.cancel")}</Button><Button variant="primary" loading={saving} onClick={saveConfig}>{t("common.save")}</Button></>}>
         {editing ? (
           <div className="space-y-4">
-            <Field label="الوضع" htmlFor="ship-mode">
+            <Field label={t("shipping.modeSetting")} htmlFor="ship-mode">
               <select id="ship-mode" className="tj-select" value={mode} onChange={(e) => setMode(e.target.value)}>
-                <option value="live">حقيقي (Live)</option>
-                <option value="mock">تجريبي (Mock)</option>
+                <option value="live">{t("shipping.modeLive")}</option>
+                {editing.mock_allowed ? <option value="mock">{t("shipping.modeMock")}</option> : null}
               </select>
             </Field>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-sm">تفعيل الشركة</span>
-              <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} aria-label="تفعيل الشركة" />
+              <span className="text-sm">{t("shipping.activate")}</span>
+              <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} aria-label={t("shipping.activate")} />
             </div>
             {providerFields(editing.provider).map((f) => (
-              <Field key={f.key} label={f.label} htmlFor={`cred-${f.key}`} hint={masked[f.key] ? `محفوظ: ${masked[f.key]}` : "اتركه فارغاً للإبقاء على القيمة المحفوظة."}>
+              <Field key={f.key} label={f.label} htmlFor={`cred-${f.key}`} hint={masked[f.key] ? t("shipping.maskedHint", { v: masked[f.key] }) : t("shipping.emptyHint")}>
                 <input id={`cred-${f.key}`} dir="ltr" className="tj-input font-mono" value={credValues[f.key] ?? ""} onChange={(e) => setCredValues((c) => ({ ...c, [f.key]: e.target.value }))} autoComplete="off" placeholder={masked[f.key] ?? ""} />
               </Field>
             ))}

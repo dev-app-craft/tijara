@@ -19,7 +19,6 @@ const PROVIDERS: { code: string; label: string; serverSide: boolean; hint: strin
   { code: "meta_capi", label: "Meta Conversions API", serverSide: true, hint: "Pixel ID" },
   { code: "tiktok_pixel", label: "TikTok Pixel", serverSide: false, hint: "CXXXXXXXXXXXXXXXXXXX" },
   { code: "tiktok_events", label: "TikTok Events API", serverSide: true, hint: "Pixel ID" },
-  { code: "snapchat_pixel", label: "Snapchat Pixel", serverSide: false, hint: "xxxxxxxx-xxxx-xxxx" },
 ];
 
 const EVENTS = ["order.created", "order.confirmed", "order.shipped", "order.delivered", "order.cancelled", "return.requested", "return.completed", "payment.approved", "shipment.updated"];

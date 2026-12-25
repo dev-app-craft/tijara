@@ -5,7 +5,7 @@ import { I18nProvider, useI18n } from "./lib/i18n";
 import { ToastProvider, Spinner } from "./components/ui";
 import AuthPage from "./pages/Auth";
 import StoresPage from "./pages/Stores";
-import Shell from "./components/Shell";
+import Shell, { useStore } from "./components/Shell";
 import Dashboard from "./pages/Dashboard";
 import OrdersPage from "./pages/Orders";
 import ProductsPage from "./pages/Products";
@@ -44,6 +44,11 @@ function GuestOnly({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
+function RequirePerm({ perm, children }: { perm: string; children: ReactNode }) {
+  const { can } = useStore();
+  return can(perm) ? <>{children}</> : <Navigate to="../dashboard" replace />;
+}
+
 function StoresHome() {
   const { stores, loading } = useAuth();
   if (loading) return <Splash />;
@@ -72,7 +77,7 @@ export default function App() {
             <Route path="shipping" element={<ShippingPage />} />
             <Route path="returns" element={<ReturnsPage />} />
             <Route path="crm" element={<CrmPage />} />
-            <Route path="finance" element={<FinancePage />} />
+            <Route path="finance" element={<RequirePerm perm="finance.read"><FinancePage /></RequirePerm>} />
             <Route path="integrations" element={<IntegrationsPage />} />
             <Route path="settings" element={<SettingsPage />} />
           </Route>

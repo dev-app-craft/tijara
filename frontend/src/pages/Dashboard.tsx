@@ -224,14 +224,14 @@ export default function Dashboard() {
   const { t, fmtMoney, fmtNumber, fmtDate, locale } = useI18n();
   const [period, setPeriod] = useState<PeriodKey>("30d");
   const { from, to } = useMemo(() => periodRange(period), [period]);
-  const canReports = can("reports.read");
+  const canFinance = can("finance.read");
   const canOrders = can("orders.read");
   const canInventory = can("inventory.read");
   const canReturns = can("returns.read");
 
-  const kpis = useAsync<Kpi | null>(() => (canReports ? api<Kpi>(`/api/v1/stores/${storeId}/finance/kpis?from=${from}&to=${to}`) : Promise.resolve(null)), [storeId, from, to, canReports]);
+  const kpis = useAsync<Kpi | null>(() => (canFinance ? api<Kpi>(`/api/v1/stores/${storeId}/finance/kpis?from=${from}&to=${to}`) : Promise.resolve(null)), [storeId, from, to, canFinance]);
   const overview = useAsync<Overview | null>(() => (canOrders ? api<Overview>(`/api/v1/stores/${storeId}/orders/overview?from=${from}&to=${to}`) : Promise.resolve(null)), [storeId, from, to, canOrders]);
-  const topProducts = useAsync<ProductReport[]>(() => (canReports ? api<{ results: ProductReport[] }>(`/api/v1/stores/${storeId}/reports/products?from=${from}&to=${to}`).then((d) => d.results ?? []) : Promise.resolve([])), [storeId, from, to, canReports]);
+  const topProducts = useAsync<ProductReport[]>(() => (canFinance ? api<{ results: ProductReport[] }>(`/api/v1/stores/${storeId}/reports/products?from=${from}&to=${to}`).then((d) => d.results ?? []) : Promise.resolve([])), [storeId, from, to, canFinance]);
   const recent = useAsync<OrderRow[]>(() => (canOrders ? api<{ results: OrderRow[] }>(`/api/v1/stores/${storeId}/orders?page_size=6`).then((d) => d.results ?? []) : Promise.resolve([])), [storeId, canOrders]);
   const pendingShip = useAsync<OrderRow[]>(() => (canOrders ? api<{ results: OrderRow[] }>(`/api/v1/stores/${storeId}/orders?status=shipment_created,out_for_delivery&page_size=5`).then((d) => d.results ?? []) : Promise.resolve([])), [storeId, canOrders]);
   const inventory = useAsync<StockRow[]>(() => (canInventory ? api<StockRow[]>(`/api/v1/stores/${storeId}/inventory`) : Promise.resolve([])), [storeId, canInventory]);
@@ -253,6 +253,7 @@ export default function Dashboard() {
   return (
     <div>
       <PageHeader
+        eyebrow={t("nav.group.dashboard")}
         title={t("dash.title")}
         subtitle={`${store?.name ?? ""} · ${t("dash.subtitleSuffix")}`}
         actions={
@@ -282,15 +283,15 @@ export default function Dashboard() {
       ) : (
         <>
           <section aria-label={t("dash.kpiAria")} className="tj-stagger grid grid-cols-2 gap-3 lg:grid-cols-4">
-            <KpiTile label={t("dash.kpi.sales")} value={canReports && k ? fmtMoney(k.gross_sales) : "—"} hint={canReports && k ? tf("dash.kpi.salesHint", { v: fmtMoney(k.delivered_revenue) }) : t("dash.kpi.unavailable")} unavailable={!canReports} icon={TrendingUp} loading={kLoading} />
+            <KpiTile label={t("dash.kpi.sales")} value={canFinance && k ? fmtMoney(k.gross_sales) : "—"} hint={canFinance && k ? tf("dash.kpi.salesHint", { v: fmtMoney(k.delivered_revenue) }) : t("dash.kpi.unavailable")} unavailable={!canFinance} icon={TrendingUp} loading={kLoading} />
             <KpiTile label={t("dash.kpi.orders")} value={ov ? fmtNumber(ov.total) : "—"} hint={ov ? tf("dash.kpi.ordersHint", { v: fmtNumber(k?.cancelled_orders_count ?? ov.status_counts.cancelled ?? 0) }) : t("dash.kpi.unavailable")} unavailable={!canOrders} icon={ShoppingCart} loading={kLoading} />
-            <KpiTile label={t("dash.kpi.delivered")} value={k ? fmtNumber(k.delivered_orders_count) : "—"} hint={k ? tf("dash.kpi.deliveredHint", { v: fmtNumber(k.returns_count) }) : t("dash.kpi.unavailable")} unavailable={!canReports} icon={CheckCircle2} tone="success" loading={kLoading} />
-            <KpiTile label={t("dash.kpi.profit")} value={canReports && k ? fmtMoney(k.estimated_profit) : "—"} hint={canReports && k ? (k.estimated ? t("dash.kpi.profitHint") : undefined) : t("dash.kpi.unavailable")} unavailable={!canReports} icon={Wallet} tone="success" loading={kLoading} />
+            <KpiTile label={t("dash.kpi.delivered")} value={k ? fmtNumber(k.delivered_orders_count) : "—"} hint={k ? tf("dash.kpi.deliveredHint", { v: fmtNumber(k.returns_count) }) : t("dash.kpi.unavailable")} unavailable={!canFinance} icon={CheckCircle2} tone="success" loading={kLoading} />
+            <KpiTile label={t("dash.kpi.profit")} value={canFinance && k ? fmtMoney(k.estimated_profit) : "—"} hint={canFinance && k ? (k.estimated ? t("dash.kpi.profitHint") : undefined) : t("dash.kpi.unavailable")} unavailable={!canFinance} icon={Wallet} tone="success" loading={kLoading} />
           </section>
           <section aria-label={t("dash.opsAria")} className="tj-stagger mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <KpiTile label={t("dash.kpi.confirm")} value={rate(ov?.confirmation_rate)} hint={ov && ov.confirmation_rate === null ? t("dash.kpi.confirmEmpty") : t("dash.kpi.confirmHint")} unavailable={ov?.confirmation_rate == null} icon={CheckCircle2} loading={overview.loading} />
             <KpiTile label={t("dash.kpi.delivery")} value={rate(ov?.delivery_rate)} hint={ov && ov.delivery_rate === null ? t("dash.kpi.deliveryEmpty") : t("dash.kpi.deliveryHint")} unavailable={ov?.delivery_rate == null} icon={Truck} tone="success" loading={overview.loading} />
-            <KpiTile label={t("dash.kpi.shipping")} value={canReports && k ? fmtMoney(k.shipping_collected) : "—"} hint={canReports && k ? t("dash.kpi.shippingHint") : t("dash.kpi.unavailable")} unavailable={!canReports} icon={Truck} tone="warning" loading={kLoading} />
+            <KpiTile label={t("dash.kpi.shipping")} value={canFinance && k ? fmtMoney(k.shipping_collected) : "—"} hint={canFinance && k ? t("dash.kpi.shippingHint") : t("dash.kpi.unavailable")} unavailable={!canFinance} icon={Truck} tone="warning" loading={kLoading} />
             <KpiTile label={t("dash.kpi.cod")} value={ov ? fmtMoney(ov.cod_pending_total) : "—"} hint={ov ? t("dash.kpi.codHint") : t("dash.kpi.unavailable")} unavailable={!ov} icon={Wallet} tone="warning" loading={overview.loading} />
           </section>
         </>

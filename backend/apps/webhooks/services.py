@@ -9,6 +9,8 @@ from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
 
+from common.outbound import UnsafeOutboundURL, validate_outbound_url
+
 from apps.webhooks.models import MerchantWebhookEndpoint, OutboxEvent, WebhookDelivery
 
 MAX_BACKOFF_MINUTES = 60
@@ -116,10 +118,15 @@ def _deliver(delivery_id):
     headers = build_headers(delivery.endpoint.secret, delivery.event_type, delivery.event_uid, body)
     status_code, error = None, ""
     try:
-        response = requests.post(delivery.endpoint.url, data=body, headers=headers, timeout=REQUEST_TIMEOUT_SECONDS)
+        url = validate_outbound_url(delivery.endpoint.url, resolve=True)
+        response = requests.post(
+            url, data=body, headers=headers, timeout=REQUEST_TIMEOUT_SECONDS, allow_redirects=False
+        )
         status_code = response.status_code
         if not (200 <= status_code < 300):
             error = f"HTTP {status_code}"
+    except UnsafeOutboundURL as exc:
+        error = f"Blocked URL: {str(exc)[:480]}"
     except requests.RequestException as exc:
         error = str(exc)[:500]
     with transaction.atomic():

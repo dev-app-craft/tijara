@@ -5,7 +5,8 @@ import { CheckCircle2, Eye, HandCoins, ShieldCheck, Truck } from "lucide-react";
 import BlockRenderer, { type Block, type Tokens } from "../components/BlockRenderer";
 import type { FunnelOffer, FunnelOrderPayload } from "../components/FunnelFormBlock";
 import { contrastText, formatDzd, normalizeTheme, scopeCss, themeStyle, type ThemeConfig } from "../lib/funnelTheme";
-import { loadTracking, trackEvent, type TrackingConfig } from "../lib/tracking";
+import { getVisitorId, initTracking, trackEvent, type TrackingConfig } from "../lib/tracking";
+import ConsentBanner from "../components/ConsentBanner";
 
 type PublicPage = {
   store: { id: number; name: string; slug: string; currency: string };
@@ -15,6 +16,7 @@ type PublicPage = {
   blocks: Block[];
   custom_html: string;
   custom_css: string;
+  tracking?: TrackingConfig | null;
   link: { product: { id: number; name: string; slug: string } | null };
 };
 
@@ -25,7 +27,8 @@ type PublicFunnel = {
   product: { id: number; name: string; slug: string; price: string; image: string } | null;
   store: { id: number; name: string; slug: string; currency: string };
   sales_config: Record<string, any>;
-  page_config: { seo?: { title?: string; description?: string }; meta_pixel?: { id?: string }; tiktok_pixel?: { id?: string }; ga4?: { measurement_id?: string } };
+  page_config: { seo?: { title?: string; description?: string; og_image?: string }; meta_pixel?: { id?: string }; tiktok_pixel?: { id?: string }; ga4?: { measurement_id?: string }; gtm?: { id?: string } };
+  tracking?: TrackingConfig | null;
   theme_config?: Partial<ThemeConfig>;
   custom_css?: string;
   blocks: Block[];
@@ -45,17 +48,7 @@ const FUNNEL_TOKENS: Tokens = {
 };
 
 function visitorId() {
-  try {
-    const key = "tijara_visitor_id";
-    let id = localStorage.getItem(key);
-    if (!id) {
-      id = `v_${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
-      localStorage.setItem(key, id);
-    }
-    return id;
-  } catch {
-    return "";
-  }
+  return getVisitorId();
 }
 
 export default function PageView() {
@@ -87,12 +80,18 @@ export default function PageView() {
         const rawOffers: any[] = Array.isArray(funnel.sales_config?.offers) ? funnel.sales_config.offers : [];
         const defaultIdx = rawOffers.findIndex((o) => o?.is_default && Number(o?.price) > 0);
         if (defaultIdx >= 0) setSelectedOfferIndex(defaultIdx);
-        const tracking = funnel.page_config as TrackingConfig | undefined;
-        loadTracking(tracking);
+        const funnelTracking = (funnel.tracking || funnel.page_config) as TrackingConfig | undefined;
+        const storeSlugForTracking = funnel.store?.slug || slug || "";
+        initTracking(storeSlugForTracking, funnelTracking);
         const defaultValue = Number(rawOffers.find((o) => o?.is_default && Number(o?.price) > 0)?.price ?? funnel.sales_config?.pricing?.price) || 0;
         const value = defaultValue;
-        trackEvent(tracking, "PageView", { content_name: funnel.title, currency: "DZD" });
-        trackEvent(tracking, "ViewContent", { content_name: funnel.title, value, currency: "DZD" });
+        trackEvent(storeSlugForTracking, funnelTracking, "PageView", { content_name: funnel.title, currency: funnel.store?.currency || "DZD" });
+        trackEvent(storeSlugForTracking, funnelTracking, "ViewContent", {
+          content_name: funnel.product?.name || funnel.title,
+          content_ids: funnel.product ? [funnel.product.id] : undefined,
+          value,
+          currency: funnel.store?.currency || "DZD",
+        });
         const seo = funnel.page_config?.seo;
         document.title = seo?.title || funnel.title;
         if (seo?.description) {
@@ -104,12 +103,31 @@ export default function PageView() {
           })();
           meta.setAttribute("content", seo.description);
         }
+        if (seo?.og_image) {
+          const meta = document.querySelector('meta[property="og:image"]') || (() => {
+            const el = document.createElement("meta");
+            el.setAttribute("property", "og:image");
+            document.head.appendChild(el);
+            return el;
+          })();
+          meta.setAttribute("content", seo.og_image);
+        }
       })
       .catch(async () => {
         try {
           const page = await api<PublicPage>(`/api/v1/storefront/${slug}/pages/${pageSlug}`);
           if (cancelled) return;
           setData({ kind: "page", page });
+          const pageTracking = (page.tracking || null) as TrackingConfig | null;
+          initTracking(page.store.slug || slug || "", pageTracking);
+          trackEvent(page.store.slug || slug || "", pageTracking, "PageView", { content_name: page.page.title, currency: page.store.currency || "DZD" });
+          if (page.link.product) {
+            trackEvent(page.store.slug || slug || "", pageTracking, "ViewContent", {
+              content_name: page.link.product.name,
+              content_ids: [page.link.product.id],
+              currency: page.store.currency || "DZD",
+            });
+          }
           if (page.page.title) document.title = page.page.title;
         } catch (pageErr) {
           if (!cancelled) setError(errorMessage(pageErr));
@@ -141,6 +159,17 @@ export default function PageView() {
         <footer className="py-8 text-center text-xs" style={{ color: page.tokens?.colors?.muted }}>
           {page.store.name} · Tijara DZ
         </footer>
+        <ConsentBanner
+          slug={page.store.slug || slug || ""}
+          config={page.tracking}
+          onSaved={() => {
+            const s = page.store.slug || slug || "";
+            trackEvent(s, page.tracking, "PageView", { content_name: page.page.title, currency: page.store.currency || "DZD" });
+            if (page.link.product) {
+              trackEvent(s, page.tracking, "ViewContent", { content_name: page.link.product.name, content_ids: [page.link.product.id], currency: page.store.currency || "DZD" });
+            }
+          }}
+        />
       </div>
     );
   }
@@ -179,14 +208,21 @@ export default function PageView() {
     setSubmitting(true);
     setOrderError("");
     try {
-      const res = await api<{ number: string }>(`/api/v1/storefront/${storeSlug}/funnels/${funnel.slug}/order`, {
+      const res = await api<{ number: string; tracking_event_id?: string }>(`/api/v1/storefront/${storeSlug}/funnels/${funnel.slug}/order`, {
         method: "POST",
+        headers: { "X-Visitor-Id": getVisitorId() },
         json: payload,
       });
       setPlaced({ number: res.number });
-      const tracking = funnel.page_config as TrackingConfig | undefined;
+      const funnelTracking = (funnel.tracking || funnel.page_config) as TrackingConfig | undefined;
       const chosen = payload.offer_index != null ? offers.find((o) => o.index === payload.offer_index) : selectedOffer;
-      trackEvent(tracking, "Purchase", { content_name: funnel.title, value: chosen ? chosen.price : price, currency: "DZD", order_id: res.number });
+      trackEvent(storeSlug, funnelTracking, "OrderCreated", {
+        content_name: funnel.product?.name || funnel.title,
+        content_ids: funnel.product ? [funnel.product.id] : undefined,
+        value: chosen ? chosen.price : price,
+        currency: funnel.store?.currency || "DZD",
+        order_id: res.number,
+      }, { eventId: res.tracking_event_id });
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e) {
       setOrderError(errorMessage(e));
@@ -310,6 +346,20 @@ export default function PageView() {
           <p className="mt-1 opacity-80">مدعوم بواسطة Tijara DZ</p>
         </footer>
       ) : null}
+      <ConsentBanner
+        slug={storeSlug}
+        config={(funnel.tracking || funnel.page_config) as TrackingConfig | undefined}
+        onSaved={() => {
+          const ft = (funnel.tracking || funnel.page_config) as TrackingConfig | undefined;
+          trackEvent(storeSlug, ft, "PageView", { content_name: funnel.title, currency: funnel.store?.currency || "DZD" });
+          trackEvent(storeSlug, ft, "ViewContent", {
+            content_name: funnel.product?.name || funnel.title,
+            content_ids: funnel.product ? [funnel.product.id] : undefined,
+            value: price,
+            currency: funnel.store?.currency || "DZD",
+          });
+        }}
+      />
     </div>
   );
 }

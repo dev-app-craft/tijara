@@ -1,6 +1,10 @@
+import os
+
 from django.db.models import Count, Q
+from django.http import FileResponse
 from django.utils import timezone
 from rest_framework import exceptions
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -9,16 +13,16 @@ from apps.catalog.models import Product
 from apps.funnels.models import Funnel
 from apps.orders.models import Order
 from apps.owner import services
-from apps.owner.models import ActivationCode, PaymentRequest, Plan, Subscription
+from apps.owner.models import ActivationCode, OwnerMembership, PaymentRequest, Plan, Subscription
 from apps.owner.views import _code_data, _payment_data, _subscription_data
-from common.access import get_merchant_access
+from common.access import get_merchant_access, has_perm
 
 
 def _resolve_merchant(request, perm):
     merchant_param = request.query_params.get("merchant") or (request.data.get("merchant") if isinstance(request.data, dict) else None)
     if merchant_param:
         return get_merchant_access(request, merchant_param, perm)
-    memberships = Membership.objects.filter(user=request.user, is_active=True).select_related("merchant").order_by("id")
+    memberships = Membership.objects.filter(user=request.user, is_active=True, store__isnull=True).select_related("merchant").order_by("id")
     for m in memberships:
         from common.access import has_perm
         if has_perm(m.role, perm):
@@ -162,3 +166,35 @@ class OwnerConsoleRejectView(_OwnerConsoleView):
         payment = services.reject_payment_request(request.user, payment_id, data.get("reason"), request=request)
         payment = PaymentRequest.objects.select_related("plan", "merchant").get(pk=payment.pk)
         return Response({"payment": _payment_data(payment)})
+
+
+class PaymentReceiptDownloadView(APIView):
+    permission_classes = [IsAuthenticated]
+
+    @staticmethod
+    def _allowed(user, payment):
+        if user.is_superuser:
+            return True
+        owner = OwnerMembership.objects.filter(user=user, is_active=True).first()
+        if owner is not None and services.role_allows(owner.role, "billing.review"):
+            return True
+        membership = Membership.objects.filter(
+            user=user, merchant=payment.merchant, is_active=True, store__isnull=True,
+        ).order_by("-id").first()
+        return membership is not None and has_perm(membership.role, "subscription.read")
+
+    def get(self, request, payment_id):
+        payment = PaymentRequest.objects.select_related("merchant").filter(pk=payment_id).first()
+        if payment is None or not payment.receipt_file:
+            raise exceptions.NotFound()
+        if not self._allowed(request.user, payment):
+            services.log_security_event(
+                "cross_tenant", "warning", merchant=payment.merchant, user=request.user, request=request,
+                metadata={"payment": payment.id, "path": request.path},
+            )
+            raise exceptions.NotFound()
+        try:
+            handle = payment.receipt_file.open("rb")
+        except (FileNotFoundError, OSError):
+            raise exceptions.NotFound()
+        return FileResponse(handle, as_attachment=True, filename=os.path.basename(payment.receipt_file.name))

@@ -154,7 +154,7 @@ function BlockIcon({ name, className }: { name?: string; className?: string }) {
 function Stars({ rating = 5, className = "h-4 w-4" }: { rating?: number; className?: string }) {
   const full = Math.max(0, Math.min(5, Math.round(Number(rating) || 0)));
   return (
-    <span className="inline-flex items-center gap-0.5" aria-label={`التقييم ${full} من 5`} dir="ltr">
+    <span role="img" className="inline-flex items-center gap-0.5" aria-label={`التقييم ${full} من 5`} dir="ltr">
       {[1, 2, 3, 4, 5].map((n) => (
         <Star key={n} className={className} style={{ color: n <= full ? "#F59E0B" : "#E2E8F0", fill: n <= full ? "#F59E0B" : "none" }} aria-hidden="true" />
       ))}

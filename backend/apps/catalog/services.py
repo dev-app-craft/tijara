@@ -1,4 +1,5 @@
 import hashlib
+import re
 from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 
@@ -301,7 +302,10 @@ IMAGE_SIGNATURES = {
     "gif": (b"GIF87a", b"GIF89a"),
     "webp": (b"RIFF",),
 }
-MEDIA_EXTENSIONS = set(IMAGE_SIGNATURES)
+VIDEO_EXTENSIONS = {"mp4", "webm"}
+MEDIA_EXTENSIONS = set(IMAGE_SIGNATURES) | VIDEO_EXTENSIONS
+IMAGE_MAX_BYTES = 5 * 1024 * 1024
+VIDEO_MAX_BYTES = 20 * 1024 * 1024
 ALLOWED_DIGITAL_EXTENSIONS = {
     "pdf", "zip", "epub", "mp3", "mp4", "m4a", "png", "jpg", "jpeg", "webp",
     "docx", "xlsx", "pptx", "txt", "csv",
@@ -316,8 +320,18 @@ def _ext(filename):
 def validate_media_upload(uploaded):
     ext = _ext(uploaded.name)
     if ext not in MEDIA_EXTENSIONS:
-        raise exceptions.ValidationError({"file": ["Unsupported image type. Allowed: jpg, png, gif, webp."]})
-    if uploaded.size > 5 * 1024 * 1024:
+        raise exceptions.ValidationError({"file": ["Unsupported media type. Allowed: jpg, png, gif, webp, mp4, webm."]})
+    if ext in VIDEO_EXTENSIONS:
+        if uploaded.size > VIDEO_MAX_BYTES:
+            raise exceptions.ValidationError({"file": ["Video exceeds the 20 MB limit."]})
+        head = uploaded.read(64)
+        uploaded.seek(0)
+        if ext == "mp4" and b"ftyp" not in head:
+            raise exceptions.ValidationError({"file": ["File content does not match its video extension."]})
+        if ext == "webm" and not head.startswith(b"\x1a\x45\xdf\xa3"):
+            raise exceptions.ValidationError({"file": ["File content does not match its video extension."]})
+        return ext
+    if uploaded.size > IMAGE_MAX_BYTES:
         raise exceptions.ValidationError({"file": ["Image exceeds the 5 MB limit."]})
     head = uploaded.read(16)
     uploaded.seek(0)
@@ -330,16 +344,31 @@ def validate_media_upload(uploaded):
 
 def create_product_media(product, uploaded, alt=""):
     ext = validate_media_upload(uploaded)
+    is_video = ext in VIDEO_EXTENSIONS
     uploaded.seek(0)
     digest = hashlib.sha256()
     for chunk in uploaded.chunks():
         digest.update(chunk)
     uploaded.seek(0)
     media = ProductMedia.objects.create(
-        product=product, file=uploaded, alt=alt, kind="image",
-        content_type=uploaded.content_type or f"image/{ext}", size=uploaded.size, checksum=digest.hexdigest(),
+        product=product, file=uploaded, alt=alt, kind="video" if is_video else "image",
+        content_type=uploaded.content_type or f"{'video' if is_video else 'image'}/{ext}", size=uploaded.size, checksum=digest.hexdigest(),
     )
     return media
+
+
+def create_product_media_url(product, url, alt="", kind=None):
+    from django.core.validators import URLValidator
+    from django.core.exceptions import ValidationError as DjangoValidationError
+
+    url = str(url or "").strip()
+    try:
+        URLValidator(schemes=["http", "https"])(url)
+    except DjangoValidationError as exc:
+        raise exceptions.ValidationError({"url": ["Enter a valid http(s) URL."]}) from exc
+    if kind not in ("image", "video"):
+        kind = "video" if re.search(r"\.(mp4|webm|mov)(\?|$)", url, re.I) else "image"
+    return ProductMedia.objects.create(product=product, url=url, alt=str(alt or "")[:200], kind=kind)
 
 
 def validate_digital_upload(uploaded):

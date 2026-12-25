@@ -6,6 +6,7 @@ from apps.accounts.services import log_audit
 from apps.webhooks import services
 from apps.webhooks.models import MerchantWebhookEndpoint, OutboxEvent, WebhookDelivery
 from common.access import get_store_access
+from common.outbound import UnsafeOutboundURL, validate_outbound_url
 from common.pagination import StandardCursorPagination
 
 
@@ -39,8 +40,10 @@ class WebhookEndpointListCreateView(APIView):
         if unknown:
             raise exceptions.ValidationError({k: ["Unknown field."] for k in sorted(unknown)})
         url = str(data.get("url") or "").strip()
-        if not url.startswith(("https://", "http://")):
-            raise exceptions.ValidationError({"url": ["A valid http(s) URL is required."]})
+        try:
+            url = validate_outbound_url(url)
+        except UnsafeOutboundURL as exc:
+            raise exceptions.ValidationError({"url": [str(exc)]}) from exc
         secret = str(data.get("secret") or "")
         if len(secret) < 16:
             raise exceptions.ValidationError({"secret": ["Secret must be at least 16 characters."]})
@@ -71,8 +74,10 @@ class WebhookEndpointDetailView(APIView):
         ep = self._get(store, endpoint_id)
         if "url" in data:
             url = str(data["url"] or "").strip()
-            if not url.startswith(("https://", "http://")):
-                raise exceptions.ValidationError({"url": ["A valid http(s) URL is required."]})
+            try:
+                url = validate_outbound_url(url)
+            except UnsafeOutboundURL as exc:
+                raise exceptions.ValidationError({"url": [str(exc)]}) from exc
             ep.url = url[:500]
         if "secret" in data:
             secret = str(data["secret"] or "")

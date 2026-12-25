@@ -339,6 +339,41 @@ class InventoryAndShippingTests(TijaraAPITestCase):
         integration = ShippingIntegration.objects.get(store_id=self.store_id, provider="zr_express")
         self.assertIsInstance(adapter_for("zr_express", integration), MockAdapter)
 
+    def test_shipping_credentials_encrypted_at_rest_and_mock_disabled_in_production(self):
+        from apps.shipping.adapters import AdapterNotSupported, adapter_for, get_adapter
+        from apps.shipping.models import ShippingIntegration
+
+        r = self.client.put(
+            f"/api/v1/stores/{self.store_id}/shipping/integrations/zr_express",
+            {"is_active": True, "webhook_secret": "hook-secret-123", "credentials": {"tenant": "tenant-x", "api_key": "secret-key"}},
+            format="json", **self.auth(self.token),
+        )
+        self.assertEqual(r.status_code, 200, r.data)
+        integration = ShippingIntegration.objects.get(store_id=self.store_id, provider="zr_express")
+        self.assertTrue(integration.credentials["api_key"].startswith("enc:v1:"))
+        self.assertTrue(integration.webhook_secret.startswith("enc:v1:"))
+        self.assertNotIn("secret-key", integration.credentials["api_key"])
+        self.assertNotIn("hook-secret-123", integration.webhook_secret)
+        self.assertEqual(adapter_for("zr_express", integration)._credentials()["api_key"], "secret-key")
+
+        with self.settings(SHIPPING_ALLOW_MOCK=False):
+            with self.assertRaises(AdapterNotSupported):
+                get_adapter("mock")
+            integration.settings = {"mode": "mock"}
+            with self.assertRaises(AdapterNotSupported):
+                adapter_for("zr_express", integration)
+            r = self.client.put(
+                f"/api/v1/stores/{self.store_id}/shipping/integrations/zr_express",
+                {"is_active": True, "settings": {"mode": "mock"}},
+                format="json", **self.auth(self.token),
+            )
+            self.assertEqual(r.status_code, 400)
+            r = self.client.get(f"/api/v1/stores/{self.store_id}/shipping/providers", **self.auth(self.token))
+            self.assertEqual(r.status_code, 200)
+            providers = {p["provider"]: p for p in r.data}
+            self.assertNotIn("mock", providers)
+            self.assertEqual(providers["zr_express"]["mode"], "live")
+
 
 class ManualOrderAndOverviewTests(TijaraAPITestCase):
     def setUp(self):
@@ -402,3 +437,149 @@ class ManualOrderAndOverviewTests(TijaraAPITestCase):
         self.assertEqual(len(r.data["daily"]), 2)
         self.assertEqual(r.data["total"], 0)
         self.assertEqual(r.data["daily"][0]["orders"], 0)
+
+
+class ShippingWebhookIsolationTests(TijaraAPITestCase):
+    def setUp(self):
+        self.owner_a = self.register("owner-a@example.com", "Alpha", "Alpha Store")
+        self.owner_b = self.register("owner-b@example.com", "Beta", "Beta Store")
+
+    def _stock_product(self, owner):
+        product = self.create_product(owner["token"], owner["store"]["id"])
+        r = self.client.post(
+            f"/api/v1/stores/{owner['store']['id']}/warehouses", {"name": "Pickup", "is_pickup": True},
+            format="json", **self.auth(owner["token"]),
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+        warehouse_id = r.data["id"]
+        r = self.client.post(
+            f"/api/v1/stores/{owner['store']['id']}/warehouses/{warehouse_id}/adjust",
+            {"variant_id": product["variants"][0]["id"], "delta": 5},
+            format="json", **self.auth(owner["token"]),
+        )
+        self.assertEqual(r.status_code, 200, r.data)
+        return product
+
+    def _integration(self, owner, secret):
+        r = self.client.put(
+            f"/api/v1/stores/{owner['store']['id']}/shipping/integrations/mock",
+            {"is_active": True, "is_default": True, "webhook_secret": secret},
+            format="json", **self.auth(owner["token"]),
+        )
+        self.assertEqual(r.status_code, 200, r.data)
+
+    def _shipped_order(self, owner):
+        product = self._stock_product(owner)
+        cart = self.new_cart(owner["store"]["slug"])
+        self.assertEqual(self.add_to_cart(owner["store"]["slug"], cart, product["id"], 1).status_code, 200)
+        r = self.client.post(
+            f"/api/v1/storefront/{owner['store']['slug']}/checkout",
+            self.physical_checkout_payload(cart), format="json",
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+        order_id = r.data["id"]
+        r = self.client.post(
+            f"/api/v1/stores/{owner['store']['id']}/orders/{order_id}/confirm", {}, format="json",
+            **self.auth(owner["token"]),
+        )
+        self.assertEqual(r.status_code, 200, r.data)
+        r = self.client.post(
+            f"/api/v1/stores/{owner['store']['id']}/orders/{order_id}/shipment", {"provider": "mock"},
+            format="json", **self.auth(owner["token"]),
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+        return Order.objects.get(pk=order_id)
+
+    def _webhook(self, payload, secret):
+        body = json.dumps(payload).encode()
+        signature = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+        return self.client.post(
+            "/api/v1/shipping/webhooks/mock", data=body, content_type="application/json",
+            HTTP_X_TIJARA_SIGNATURE=signature,
+        )
+
+    def test_mock_webhook_from_another_store_cannot_update_shipment(self):
+        self._integration(self.owner_a, "secret-store-a")
+        self._integration(self.owner_b, "secret-store-b")
+        order_b = self._shipped_order(self.owner_b)
+        shipment = Shipment.objects.get(order=order_b)
+        payload = {
+            "event_id": "evt-cross-1", "tracking_number": shipment.tracking_number,
+            "status": "delivered", "occurred_at": "2026-12-25T10:00:00Z",
+        }
+
+        r = self._webhook(payload, "secret-store-a")
+        self.assertEqual(r.status_code, 404, r.data)
+        shipment.refresh_from_db()
+        order_b.refresh_from_db()
+        self.assertEqual(shipment.status, "created")
+        self.assertEqual(order_b.status, "shipment_created")
+        self.assertEqual(order_b.payment_status, "cod_pending")
+
+        r = self._webhook({**payload, "event_id": "evt-cross-2"}, "wrong-secret")
+        self.assertEqual(r.status_code, 401, r.data)
+        shipment.refresh_from_db()
+        self.assertEqual(shipment.status, "created")
+
+        r = self._webhook({**payload, "event_id": "evt-legit-1"}, "secret-store-b")
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertTrue(r.data["applied"])
+        shipment.refresh_from_db()
+        order_b.refresh_from_db()
+        self.assertEqual(shipment.status, "delivered")
+        self.assertEqual(order_b.status, "delivered")
+        self.assertEqual(order_b.payment_status, "paid")
+
+
+class GoogleSheetsOutboundIsolationTests(TijaraAPITestCase):
+    def setUp(self):
+        self.owner = self.register("sheets-owner@example.com", "Sheets", "Sheets Store")
+        self.store_id = self.owner["store"]["id"]
+        self.token = self.owner["token"]
+        product = self.create_product(self.token, self.store_id)
+        r = self.client.post(
+            f"/api/v1/stores/{self.store_id}/warehouses", {"name": "Pickup", "is_pickup": True},
+            format="json", **self.auth(self.token),
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+        r = self.client.post(
+            f"/api/v1/stores/{self.store_id}/warehouses/{r.data['id']}/adjust",
+            {"variant_id": product["variants"][0]["id"], "delta": 3},
+            format="json", **self.auth(self.token),
+        )
+        self.assertEqual(r.status_code, 200, r.data)
+        cart = self.new_cart(self.owner["store"]["slug"])
+        self.assertEqual(self.add_to_cart(self.owner["store"]["slug"], cart, product["id"], 1).status_code, 200)
+        r = self.client.post(
+            f"/api/v1/storefront/{self.owner['store']['slug']}/checkout",
+            self.physical_checkout_payload(cart), format="json",
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+        self.order = Order.objects.get(pk=r.data["id"])
+
+    def test_sheets_delivery_blocks_private_url(self):
+        from unittest import mock
+
+        from apps.orders import sheets
+
+        payload = sheets.order_row(self.order)
+        with mock.patch("apps.orders.sheets.requests.post") as post:
+            status = sheets.deliver_order_row(self.order.id, "http://127.0.0.1:8000/exec", payload)
+        post.assert_not_called()
+        self.assertEqual(status, "failed")
+        self.order.refresh_from_db()
+        self.assertEqual(self.order.sheets_sync_status, "failed")
+        self.assertIn("Blocked URL", self.order.sheets_sync_error)
+
+    def test_sheets_funnel_config_from_other_store_is_ignored(self):
+        from apps.funnels.models import Funnel
+        from apps.orders import sheets
+
+        other = self.register("sheets-other@example.com", "Other", "Other Store")
+        other_product = self.create_product(other["token"], other["store"]["id"])
+        foreign_funnel = Funnel.objects.create(
+            store_id=other["store"]["id"], product_id=other_product["id"], slug="foreign",
+            title="Foreign",
+            page_config={"google_sheets": {"enabled": True, "webhook_url": "https://script.google.com/macros/s/x/exec"}},
+        )
+        self.assertEqual(sheets.resolve_webhook_url(self.order, funnel=foreign_funnel), "")

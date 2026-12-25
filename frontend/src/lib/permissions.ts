@@ -9,14 +9,14 @@ export const ROLE_PERMISSIONS: Record<string, Set<string>> = {
     "orders.edit", "orders.ship", "inventory.read", "inventory.write", "shipping.read",
     "shipping.manage", "returns.read", "returns.write", "returns.inspect", "returns.approve",
     "customers.read", "customers.write", "customers.merge", "reviews.read", "reviews.moderate",
-    "finance.read", "settlements.read", "settlements.write", "reports.read",
+    "finance.read", "settlements.read", "settlements.write",
     "webhooks.read", "webhooks.write", "funnels.read", "funnels.write", "funnels.publish",
     "marketing.read", "marketing.write", "subscription.read", "subscription.manage", "mcp.read", "mcp.write", "mcp.approve",
   ]),
   order_staff: new Set([
     "store.read", "catalog.read", "orders.read", "orders.write", "orders.confirm",
     "orders.edit", "orders.ship", "shipping.read", "returns.read", "returns.write",
-    "customers.read", "customers.write", "reviews.read", "reports.read",
+    "customers.read", "customers.write", "reviews.read",
   ]),
   inventory_staff: new Set([
     "store.read", "catalog.read", "catalog.write", "inventory.read", "inventory.write",
@@ -24,12 +24,12 @@ export const ROLE_PERMISSIONS: Record<string, Set<string>> = {
   ]),
   finance: new Set([
     "store.read", "orders.read", "finance.read", "finance.manage", "settlements.read",
-    "settlements.write", "reports.read", "returns.read", "returns.approve",
+    "settlements.write", "returns.read", "returns.approve",
     "reviews.read", "subscription.read", "subscription.manage",
   ]),
   viewer: new Set([
     "store.read", "catalog.read", "orders.read", "inventory.read", "shipping.read",
-    "returns.read", "reviews.read", "reports.read", "funnels.read", "webhooks.read", "marketing.read",
+    "returns.read", "reviews.read", "funnels.read", "webhooks.read", "marketing.read",
     "subscription.read",
   ]),
 };

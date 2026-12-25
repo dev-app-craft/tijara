@@ -197,8 +197,11 @@ def public_render(page):
     product = page.product
     shipping_overrides = dict(design.shipping_overrides or {})
     shipping_overrides.update(page.shipping_overrides or {})
+    from apps.marketing.services import public_tracking_config
+
     return {
         "store": {"id": page.store_id, "name": page.store.name, "slug": page.store.slug, "currency": page.store.currency},
+        "tracking": public_tracking_config(page.store),
         "page": {
             "id": page.id, "slug": page.slug, "title": page.title, "kind": page.kind, "version": version.version,
             "seo": {"title": version.settings.get("title") or page.title, "description": version.settings.get("description", ""), "og_image": version.settings.get("og_image", ""), "noindex": bool(version.settings.get("noindex", False))},

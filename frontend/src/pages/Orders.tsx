@@ -354,6 +354,7 @@ export default function OrdersPage() {
   }
   const canConfirm = can("orders.confirm");
   const canWrite = can("orders.write");
+  const canFinance = can("finance.manage");
 
   return (
     <div>
@@ -509,7 +510,7 @@ export default function OrdersPage() {
         footer={detail ? (
           <>
             <Button icon={Printer} onClick={() => void quickPrint(detail.id)}>طباعة بوليصة</Button>
-            {canWrite && detail.payment_status === "pending_verification" ? <Button icon={CreditCard} loading={busy === "approve"} onClick={() => act("approve", `/api/v1/stores/${storeId}/orders/${detail.id}/approve-payment`, {})}>{t("orders.approvePayment")}</Button> : null}
+            {canFinance && detail.payment_status === "pending_verification" ? <Button icon={CreditCard} loading={busy === "approve"} onClick={() => act("approve", `/api/v1/stores/${storeId}/orders/${detail.id}/approve-payment`, {})}>{t("orders.approvePayment")}</Button> : null}
             {canWrite && detail.status === "new" ? <Button icon={Clock3} loading={busy === "review"} onClick={() => void patchReview(detail.id)}>بانتظار التأكيد</Button> : null}
             {canConfirm && (detail.status === "new" || detail.status === "under_review") ? <Button variant="primary" icon={CheckCircle2} loading={busy === "confirm"} onClick={() => act("confirm", `/api/v1/stores/${storeId}/orders/${detail.id}/confirm`, {})}>{t("orders.confirmOrder")}</Button> : null}
             {can("inventory.write") && detail.status === "confirmed" ? <Button icon={Warehouse} loading={busy === "assemble"} onClick={() => act("assemble", `/api/v1/stores/${storeId}/orders/${detail.id}/assemble`, {}, "common.updated")}>بدء التحضير</Button> : null}

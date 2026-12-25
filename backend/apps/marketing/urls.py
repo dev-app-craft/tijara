@@ -11,4 +11,5 @@ urlpatterns = [
 public_urlpatterns = [
     path("<str:slug>/tracking", views.PublicTrackingConfigView.as_view()),
     path("<str:slug>/tracking/events", views.PublicTrackingEventView.as_view()),
+    path("<str:slug>/tracking/consent", views.PublicTrackingConsentView.as_view()),
 ]

@@ -103,6 +103,7 @@ STORAGES = {
 }
 MEDIA_URL = "/media/"
 STOREFRONT_BASE_DOMAIN = os.environ.get("STOREFRONT_BASE_DOMAIN", "")
+TRACKING_CONSENT_REQUIRED = os.environ.get("TRACKING_CONSENT_REQUIRED", "1").strip().lower() not in ("0", "false", "no")
 
 MEDIA_ROOT = Path(os.environ.get("MEDIA_ROOT", BASE_DIR / "media"))
 PRIVATE_MEDIA_ROOT = Path(os.environ.get("PRIVATE_MEDIA_ROOT", BASE_DIR / "private_media"))
@@ -141,7 +142,9 @@ SPECTACULAR_SETTINGS = {
     "SERVE_INCLUDE_SCHEMA": False,
 }
 
-SHIPPING_MODE = os.environ.get("SHIPPING_MODE", "mock")
+SHIPPING_MODE = os.environ.get("SHIPPING_MODE", "live")
+SHIPPING_ALLOW_MOCK = os.environ.get("SHIPPING_ALLOW_MOCK", "1" if DEBUG else "0") == "1"
+SHIPPING_ENCRYPTION_KEY = os.environ.get("SHIPPING_ENCRYPTION_KEY", "")
 SHIPPING_TIMEOUT_SECONDS = float(os.environ.get("SHIPPING_TIMEOUT_SECONDS", "10"))
 WEBHOOK_TIMEOUT_SECONDS = float(os.environ.get("WEBHOOK_TIMEOUT_SECONDS", "5"))
 PLATFORM_WHATSAPP = os.environ.get("PLATFORM_WHATSAPP", "")

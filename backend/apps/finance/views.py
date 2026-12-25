@@ -36,14 +36,14 @@ def _settlement_data(s):
 
 class KpiView(APIView):
     def get(self, request, store_id):
-        store, _ = get_store_access(request, store_id, "reports.read")
+        store, _ = get_store_access(request, store_id, "finance.read")
         start, end = services.parse_date_range(request.query_params)
         return Response(services.compute_kpis(store, start, end))
 
 
 class ReportView(APIView):
     def get(self, request, store_id, report):
-        store, _ = get_store_access(request, store_id, "reports.read")
+        store, _ = get_store_access(request, store_id, "finance.read")
         start, end = services.parse_date_range(request.query_params)
         if report == "products":
             data = services.product_report(store, start, end)
@@ -208,6 +208,17 @@ class DocumentListCreateView(APIView):
             raise exceptions.ValidationError({"kind": ["Invalid document kind."]})
         doc = services.generate_document(store, kind, snapshot, actor=request.user, request=request)
         return Response({"id": doc.id, "kind": doc.kind, "number": doc.number, "snapshot": doc.snapshot, "created_at": doc.created_at}, status=201)
+
+
+class FinanceReportPdfView(APIView):
+    def get(self, request, store_id):
+        store, _ = get_store_access(request, store_id, "finance.read")
+        start, end = services.parse_date_range(request.query_params)
+        pdf = services.render_finance_report_pdf(store, start, end)
+        response = HttpResponse(pdf, content_type="application/pdf")
+        filename = f"finance-report-{start.isoformat()}-{end.isoformat()}.pdf"
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        return response
 
 
 class DocumentPdfView(APIView):

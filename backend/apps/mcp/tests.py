@@ -159,3 +159,84 @@ class McpServerTests(TijaraAPITestCase):
         r = self.client.post("/api/mcp/", {"jsonrpc": "2.0", "id": 1, "method": "ping"}, format="json", HTTP_AUTHORIZATION="Bearer mcp_invalid")
         self.assertEqual(r.status_code, 401)
         self.assertEqual(r.data["error"]["code"], -32001)
+
+    def test_connection_cannot_read_or_write_another_store(self):
+        store_a_conn = self._connection(
+            level="operate_with_approval",
+            scopes=["orders:read", "orders:write", "catalog:read", "inventory:read", "inventory:write", "finance:read"],
+        )
+        order, variant_id, warehouse_id = self._stocked_order()
+        other = self.register("owner2@example.com", "Beta", "Beta Store")
+        other_store = other["store"]["id"]
+        r = self.client.post(
+            f"/api/v1/stores/{other_store}/mcp/connections",
+            {"name": "Beta MCP", "level": "operate_with_approval",
+             "scopes": ["orders:read", "orders:write", "catalog:read", "inventory:read", "inventory:write", "finance:read"],
+             "rate_limit_per_minute": 60},
+            format="json", **self.auth(other["token"]),
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+        other_conn = r.data
+        other_token = other_conn["token"]
+
+        r = self._rpc(other_token, "tools/call", {"name": "get_order", "arguments": {"order_id": order["id"]}})
+        self.assertIn("error", r.data)
+        self.assertEqual(r.data["error"]["data"]["code"], "not_found", r.data)
+        for tool in ("list_orders", "list_products", "list_inventory"):
+            r = self._rpc(other_token, "tools/call", {"name": tool, "arguments": {}})
+            content = r.data["result"]["structuredContent"]
+            self.assertEqual(next(iter(content.values())), [], tool)
+
+        # Beta cannot request or approve an approval for Alpha's connection.
+        r = self.client.post(
+            f"/api/v1/stores/{other_store}/mcp/approvals",
+            {"connection_id": store_a_conn["id"], "tool": "confirm_order", "arguments": {"order_id": order["id"]}},
+            format="json", **self.auth(other["token"]),
+        )
+        self.assertEqual(r.status_code, 404)
+        r = self.client.post(
+            f"/api/v1/stores/{self.store_id}/mcp/approvals",
+            {"connection_id": other_conn["id"], "tool": "confirm_order", "arguments": {"order_id": order["id"]}},
+            format="json", **self.auth(other["token"]),
+        )
+        self.assertEqual(r.status_code, 404)
+
+        # Even an approval issued in Beta's store cannot mutate Alpha's order or stock.
+        r = self.client.post(
+            f"/api/v1/stores/{other_store}/mcp/approvals",
+            {"connection_id": other_conn["id"], "tool": "confirm_order", "arguments": {"order_id": order["id"]}},
+            format="json", **self.auth(other["token"]),
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+        r = self.client.post(
+            f"/api/v1/stores/{other_store}/mcp/approvals/{r.data['id']}/approve", {}, format="json",
+            **self.auth(other["token"]),
+        )
+        self.assertEqual(r.status_code, 200, r.data)
+        approval_token = r.data["approval_token"]
+        r = self._rpc(
+            other_token, "tools/call",
+            {"name": "confirm_order", "arguments": {"order_id": order["id"]}, "approval_token": approval_token},
+        )
+        self.assertEqual(r.data["error"]["data"]["code"], "not_found", r.data)
+        self.assertEqual(Order.objects.get(pk=order["id"]).status, "new")
+
+        r = self.client.post(
+            f"/api/v1/stores/{other_store}/mcp/approvals",
+            {"connection_id": other_conn["id"], "tool": "update_stock",
+             "arguments": {"warehouse_id": warehouse_id, "variant_id": variant_id, "delta": 9}},
+            format="json", **self.auth(other["token"]),
+        )
+        self.assertEqual(r.status_code, 201, r.data)
+        r = self.client.post(
+            f"/api/v1/stores/{other_store}/mcp/approvals/{r.data['id']}/approve", {}, format="json",
+            **self.auth(other["token"]),
+        )
+        self.assertEqual(r.status_code, 200, r.data)
+        r = self._rpc(
+            other_token, "tools/call",
+            {"name": "update_stock",
+             "arguments": {"warehouse_id": warehouse_id, "variant_id": variant_id, "delta": 9},
+             "approval_token": r.data["approval_token"]},
+        )
+        self.assertEqual(r.data["error"]["data"]["code"], "not_found", r.data)

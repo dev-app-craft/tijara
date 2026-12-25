@@ -1,9 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowRight, Minus, PackagePlus, Plus, Search, ShoppingBag, ShoppingCart, Sparkles, Trash2, X } from "lucide-react";
+import { ArrowRight, CheckCircle2, Minus, PackagePlus, Plus, Search, ShoppingBag, ShoppingCart, Sparkles, Trash2, X } from "lucide-react";
 import { api, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import { loadTracking, trackEvent, type TrackingConfig } from "../lib/tracking";
+import { communesOf, loadCommunes, loadWilayas, type Commune, type Wilaya } from "../lib/geo";
+import { getVisitorId, initTracking, trackEvent, type TrackingConfig } from "../lib/tracking";
+import ConsentBanner from "../components/ConsentBanner";
 
 type PublicProduct = {
   id: number; name: string; slug: string; kind: string; description?: string;
@@ -13,9 +15,16 @@ type PublicProduct = {
 };
 
 type StoreData = {
-  store: { id: number; name: string; slug: string; currency: string; settings: Record<string, unknown> };
+  store: { id: number; name: string; slug: string; currency: string; tracking?: TrackingConfig | null };
   categories: { id: number; name: string; slug: string }[];
   products: PublicProduct[];
+};
+
+type PlacedOrder = { number: string; total: string };
+type OrderResponse = { number: string; total: string; tracking_event_id?: string; currency?: string };
+
+const emptyCheckout = {
+  customer_name: "", phone: "", email: "", wilaya_code: "", commune_code: "", address: "", delivery_method: "home", customer_note: "",
 };
 
 type CartItem = { id: number; product_id: number; variant_id: number | null; name: string; quantity: number; unit_price: string; line_total: string };
@@ -43,23 +52,58 @@ export default function Storefront() {
   const [cartOpen, setCartOpen] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [cartError, setCartError] = useState("");
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [placing, setPlacing] = useState(false);
+  const [placed, setPlaced] = useState<PlacedOrder | null>(null);
+  const [form, setForm] = useState({ ...emptyCheckout });
+  const [wilayas, setWilayas] = useState<Wilaya[]>([]);
+  const [communes, setCommunes] = useState<Commune[]>([]);
 
   const cartKey = `tj.cart.${slug}`;
+
+  useEffect(() => {
+    let alive = true;
+    loadWilayas().then((w) => { if (alive) setWilayas(w); }).catch(() => {});
+    loadCommunes().catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  useEffect(() => {
+    setCommunes(form.wilaya_code ? communesOf(form.wilaya_code) : []);
+  }, [form.wilaya_code]);
+
+  const tracking = (data?.store.tracking ?? null) as TrackingConfig | null;
+  const checkoutTracked = useRef(false);
+
+  function openCheckout() {
+    setCheckoutOpen(true);
+    if (!slug || !cart || checkoutTracked.current) return;
+    checkoutTracked.current = true;
+    trackEvent(slug, tracking, "InitiateCheckout", {
+      currency: data?.store.currency || "DZD",
+      value: Number(cart.total) || 0,
+      content_ids: cart.items.map((item) => item.product_id),
+      num_items: cart.items.reduce((s, i) => s + i.quantity, 0),
+    });
+  }
 
   useEffect(() => {
     setLoading(true);
     setError("");
     setData(null);
+    let alive = true;
     api<StoreData>(`/api/v1/storefront/${slug}`)
       .then((d) => {
+        if (!alive || !slug) return;
         setData(d);
-        const tracking = ((d.store.settings as any)?.tracking ?? null) as TrackingConfig | null;
-        loadTracking(tracking);
-        trackEvent(tracking, "PageView", { content_name: d.store.name, currency: d.store.currency || "DZD" });
-        trackEvent(tracking, "ViewContent", { content_name: d.store.name, currency: d.store.currency || "DZD" });
+        const cfg = (d.store.tracking ?? null) as TrackingConfig | null;
+        initTracking(slug, cfg);
+        trackEvent(slug, cfg, "PageView", { content_name: d.store.name, currency: d.store.currency || "DZD" });
+        trackEvent(slug, cfg, "ViewContent", { content_name: d.store.name, currency: d.store.currency || "DZD" });
       })
       .catch((e) => setError(errorMessage(e)))
-      .finally(() => setLoading(false));
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
   }, [slug]);
 
   useEffect(() => {
@@ -109,8 +153,7 @@ export default function Storefront() {
         json: { product_id: p.id, variant_id: p.default_variant_id ?? null, quantity: 1 },
       });
       setCart(updated);
-      const tracking = ((data?.store.settings as any)?.tracking ?? null) as TrackingConfig | null;
-      trackEvent(tracking, "AddToCart", { content_name: p.name, value: Number(p.price) || 0, currency: data?.store.currency || "DZD" });
+      trackEvent(slug, tracking, "AddToCart", { content_name: p.name, content_ids: [p.id], value: Number(p.price) || 0, currency: data?.store.currency || "DZD" });
       setCartOpen(true);
     } catch (e) {
       setCartError(errorMessage(e));
@@ -134,6 +177,37 @@ export default function Storefront() {
       setCartError(errorMessage(e));
     } finally {
       setBusyId(null);
+    }
+  }
+
+  async function submitOrder(e: FormEvent) {
+    e.preventDefault();
+    if (!slug || !cart) return;
+    setCartError("");
+    setPlacing(true);
+    try {
+      const order = await api<OrderResponse>(`/api/v1/storefront/${slug}/checkout`, {
+        method: "POST",
+        json: { ...form, cart_token: cart.token, visitor_id: getVisitorId() },
+      });
+      setPlaced({ number: order.number, total: order.total });
+      trackEvent(slug, tracking, "OrderCreated", {
+        content_name: data?.store.name || "",
+        content_ids: cart.items.map((item) => item.product_id),
+        num_items: cart.items.reduce((s, i) => s + i.quantity, 0),
+        value: Number(order.total) || 0,
+        currency: order.currency || data?.store.currency || "DZD",
+        order_id: order.number,
+      }, { eventId: order.tracking_event_id });
+      checkoutTracked.current = false;
+      localStorage.removeItem(cartKey);
+      setCart(null);
+      setCheckoutOpen(false);
+      setForm({ ...emptyCheckout });
+    } catch (err) {
+      setCartError(errorMessage(err));
+    } finally {
+      setPlacing(false);
     }
   }
 
@@ -168,11 +242,11 @@ export default function Storefront() {
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A]" dir="rtl">
-      <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-white/95 backdrop-blur">
+      <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-white">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4">
           <Link to={`/s/${slug}`} className="flex min-w-0 shrink-0 items-center gap-2">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#4338CA] text-white"><ShoppingBag size={17} aria-hidden="true" /></span>
-            <span className="max-w-[38vw] truncate text-base font-extrabold text-[#0F172A] sm:max-w-none">{data.store.name}</span>
+            <span className="max-w-[38vw] truncate text-base font-extrabold text-black sm:max-w-none">{data.store.name}</span>
           </Link>
           {!empty ? (
             <label className="relative ms-auto hidden min-w-0 flex-1 sm:block sm:max-w-xs">
@@ -213,7 +287,7 @@ export default function Storefront() {
           </section>
         ) : (
           <>
-            <section className="relative overflow-hidden rounded-3xl px-6 py-10 text-white sm:px-10 sm:py-14" style={{ backgroundColor: "#312E81", backgroundImage: "linear-gradient(135deg, #312E81 0%, #3730A3 55%, #0F172A 130%)" }} aria-labelledby="hero-title">
+            <section className="relative overflow-hidden rounded-3xl px-6 py-10 text-white sm:px-10 sm:py-14" style={{ backgroundColor: "#1E1B4B" }} aria-labelledby="hero-title">
               <div aria-hidden="true" className="pointer-events-none absolute -end-24 -top-24 h-72 w-72 rounded-full" style={{ background: "radial-gradient(circle, rgba(255,255,255,0.09), transparent 65%)" }} />
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#C7D2FE]">متجر جزائري</p>
               <h1 id="hero-title" className="mt-2 max-w-xl text-3xl font-extrabold leading-tight sm:text-4xl">{data.store.name}</h1>
@@ -251,7 +325,9 @@ export default function Storefront() {
                   {products.map((p) => (
                     <article key={p.id} className="group flex flex-col overflow-hidden rounded-2xl border border-[#E2E8F0] bg-white transition-shadow hover:shadow-[0_10px_30px_-12px_rgba(15,23,42,0.18)]">
                       <div className="relative aspect-square overflow-hidden bg-[#F1F5F9]">
-                        {p.media?.[0]?.url ? (
+                        {p.media?.[0]?.url && p.media[0].kind === "video" ? (
+                          <video src={p.media[0].url} aria-label={p.media[0].alt || p.name} className="h-full w-full object-cover" muted loop playsInline controls preload="metadata" />
+                        ) : p.media?.[0]?.url ? (
                           <img src={p.media[0].url} alt={p.media[0].alt || p.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]" />
                         ) : (
                           <div className="flex h-full w-full items-center justify-center text-[#94A3B8]"><ShoppingBag size={28} aria-hidden="true" /></div>
@@ -289,7 +365,7 @@ export default function Storefront() {
 
       <footer className="mt-10 border-t border-[#E2E8F0] bg-white">
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-2 px-4 py-6 text-xs text-[#64748B] sm:flex-row">
-          <span className="font-bold text-[#334155]">{data.store.name}</span>
+          <span className="font-bold text-black">{data.store.name}</span>
           <span>التوصيل متاح حسب تغطية شركة الشحن · الدفع عند الاستلام</span>
           <span className="inline-flex items-center gap-1.5 font-semibold">مدعوم بـ <span className="font-extrabold text-[#4338CA]">Tijara.dz</span></span>
         </div>
@@ -333,16 +409,73 @@ export default function Storefront() {
             </div>
             {cart && cart.items.length > 0 ? (
               <div className="border-t border-[#E2E8F0] p-4">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="font-semibold text-[#475569]">المجموع الفرعي</span>
-                  <span className="text-lg font-extrabold tabular-nums text-[#0F172A]">{priceText(cart.subtotal)} {unit}</span>
-                </div>
-                <p className="mt-2 text-[11px] leading-relaxed text-[#64748B]">إتمام الطلب والدفع عند الاستلام سيتوفران في مرحلة لاحقة.</p>
+                {!checkoutOpen ? (
+                  <>
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="font-semibold text-[#475569]">المجموع الفرعي</span>
+                      <span className="text-lg font-extrabold tabular-nums text-[#0F172A]">{priceText(cart.subtotal)} {unit}</span>
+                    </div>
+                    <button type="button" onClick={openCheckout} className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#4338CA] px-4 text-sm font-extrabold text-white hover:bg-[#3730A3]">
+                      <ShoppingBag size={16} aria-hidden="true" /> إتمام الطلب
+                    </button>
+                  </>
+                ) : (
+                  <form onSubmit={submitOrder} className="space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <h3 className="text-sm font-extrabold text-[#0F172A]">بيانات التوصيل</h3>
+                      <button type="button" onClick={() => setCheckoutOpen(false)} className="text-xs font-bold text-[#4338CA]">رجوع</button>
+                    </div>
+                    <input required value={form.customer_name} onChange={(e) => setForm({ ...form, customer_name: e.target.value })} placeholder="الاسم الكامل" className="h-10 w-full rounded-xl border border-[#E2E8F0] px-3 text-sm outline-none focus:border-[#4338CA]" />
+                    <input required inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="رقم الهاتف" dir="ltr" className="h-10 w-full rounded-xl border border-[#E2E8F0] px-3 text-sm outline-none focus:border-[#4338CA]" />
+                    <select required aria-label="الولاية" value={form.wilaya_code} onChange={(e) => setForm({ ...form, wilaya_code: e.target.value, commune_code: "" })} className="h-10 w-full rounded-xl border border-[#E2E8F0] bg-white px-3 text-sm outline-none focus:border-[#4338CA]">
+                      <option value="">اختر الولاية</option>
+                      {wilayas.map((w) => <option key={w.code} value={w.code}>{w.name_ar}</option>)}
+                    </select>
+                    <select required aria-label="البلدية" value={form.commune_code} disabled={!form.wilaya_code} onChange={(e) => setForm({ ...form, commune_code: e.target.value })} className="h-10 w-full rounded-xl border border-[#E2E8F0] bg-white px-3 text-sm outline-none focus:border-[#4338CA] disabled:opacity-60">
+                      <option value="">اختر البلدية</option>
+                      {communes.map((c) => <option key={c.code} value={c.code}>{c.name_ar}</option>)}
+                    </select>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button type="button" onClick={() => setForm({ ...form, delivery_method: "home" })} className={`min-h-10 rounded-xl border px-2 text-xs font-bold ${form.delivery_method === "home" ? "border-[#4338CA] bg-[#EEF2FF] text-[#3730A3]" : "border-[#E2E8F0] text-[#475569]"}`}>إلى المنزل</button>
+                      <button type="button" onClick={() => setForm({ ...form, delivery_method: "stopdesk" })} className={`min-h-10 rounded-xl border px-2 text-xs font-bold ${form.delivery_method === "stopdesk" ? "border-[#4338CA] bg-[#EEF2FF] text-[#3730A3]" : "border-[#E2E8F0] text-[#475569]"}`}>إلى المكتب</button>
+                    </div>
+                    {form.delivery_method === "home" ? (
+                      <input required value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} placeholder="العنوان الكامل" className="h-10 w-full rounded-xl border border-[#E2E8F0] px-3 text-sm outline-none focus:border-[#4338CA]" />
+                    ) : null}
+                    <textarea value={form.customer_note} onChange={(e) => setForm({ ...form, customer_note: e.target.value })} placeholder="ملاحظة (اختياري)" rows={2} className="w-full rounded-xl border border-[#E2E8F0] px-3 py-2 text-sm outline-none focus:border-[#4338CA]" />
+                    <button type="submit" disabled={placing} className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#4338CA] px-4 text-sm font-extrabold text-white hover:bg-[#3730A3] disabled:opacity-60">
+                      {placing ? "جارٍ إرسال الطلب…" : "تأكيد الطلب (الدفع عند الاستلام)"}
+                    </button>
+                  </form>
+                )}
               </div>
             ) : null}
           </aside>
         </div>
       ) : null}
+
+      {placed ? (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0F172A]/45 p-4">
+          <div role="dialog" aria-modal="true" aria-label="تم استلام الطلب" className="w-full max-w-sm rounded-2xl bg-white p-6 text-center shadow-2xl">
+            <CheckCircle2 size={40} aria-hidden="true" className="mx-auto text-[#16A34A]" />
+            <h2 className="mt-3 text-lg font-extrabold text-[#0F172A]">تم استلام طلبك</h2>
+            <p className="mt-1 text-sm text-[#475569]">رقم الطلب: <span dir="ltr" className="font-bold">{placed.number}</span></p>
+            <p className="mt-1 text-sm text-[#475569]">المجموع: <span className="font-extrabold">{priceText(placed.total)} {unit}</span></p>
+            <p className="mt-2 text-xs text-[#64748B]">سنتصل بك لتأكيد الطلب.</p>
+            <button type="button" onClick={() => setPlaced(null)} className="mt-4 inline-flex min-h-10 w-full items-center justify-center rounded-xl bg-[#4338CA] px-4 text-sm font-extrabold text-white hover:bg-[#3730A3]">حسناً</button>
+          </div>
+        </div>
+      ) : null}
+
+      <ConsentBanner
+        slug={slug ?? ""}
+        config={tracking}
+        onSaved={() => {
+          if (!slug || !data) return;
+          trackEvent(slug, tracking, "PageView", { content_name: data.store.name, currency: data.store.currency || "DZD" }, { eventId: `${slug}-pageview-${data.store.id}-consent` });
+          trackEvent(slug, tracking, "ViewContent", { content_name: data.store.name, currency: data.store.currency || "DZD" }, { eventId: `${slug}-viewcontent-${data.store.id}-consent` });
+        }}
+      />
     </div>
   );
 }

@@ -4,6 +4,8 @@ import threading
 import requests
 from django.db import close_old_connections, transaction
 
+from common.outbound import UnsafeOutboundURL, validate_outbound_url
+
 logger = logging.getLogger(__name__)
 
 TIMEOUT_SECONDS = 3
@@ -36,9 +38,12 @@ def deliver_order_row(order_id, webhook_url, payload, timeout=TIMEOUT_SECONDS):
 
     status, error = "sent", ""
     try:
-        response = requests.post(webhook_url, json=payload, timeout=timeout)
+        url = validate_outbound_url(webhook_url, resolve=True)
+        response = requests.post(url, json=payload, timeout=timeout, allow_redirects=False)
         if response.status_code >= 300:
             status, error = "failed", f"HTTP {response.status_code}"
+    except UnsafeOutboundURL as exc:
+        status, error = "failed", f"Blocked URL: {str(exc)[:243]}"
     except Exception as exc:  # noqa: BLE001 - delivery must never raise into the request path
         status, error = "failed", str(exc)[:255]
     Order.objects.filter(pk=order_id).update(sheets_sync_status=status, sheets_sync_error=error)
@@ -58,12 +63,26 @@ def _run_delivery(order_id, webhook_url, payload):
             close_old_connections()
 
 
-def schedule_order_row(order, funnel):
+def resolve_webhook_url(order, funnel=None):
+    if funnel is None and order.funnel_id:
+        funnel = order.funnel
+    if funnel is not None and funnel.store_id != order.store_id:
+        funnel = None
+    if funnel is not None:
+        config = (funnel.page_config or {}).get("google_sheets") or {}
+        if config.get("enabled") and config.get("webhook_url"):
+            return config["webhook_url"]
+    config = ((order.store.settings or {}).get("google_sheets") or {}) if order.store_id else {}
+    if config.get("enabled") and config.get("webhook_url"):
+        return config["webhook_url"]
+    return ""
+
+
+def schedule_order_row(order, funnel=None):
     from apps.orders.models import Order
 
-    config = (funnel.page_config or {}).get("google_sheets") or {}
-    webhook_url = config.get("webhook_url") or ""
-    if not (config.get("enabled") and webhook_url):
+    webhook_url = resolve_webhook_url(order, funnel=funnel)
+    if not webhook_url:
         return False
     payload = order_row(order)
     Order.objects.filter(pk=order.pk).update(sheets_sync_status="pending", sheets_sync_error="")

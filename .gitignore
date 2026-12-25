@@ -9,6 +9,7 @@ staticfiles/
 backend/media/
 *.log
 .env
+.mlai/
 .env.*
 !.env.example
 .DS_Store

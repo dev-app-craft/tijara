@@ -37,8 +37,19 @@ Status: **PASS** (automated tests + `manage.py check` on final code)
 
 `manage.py test apps.accounts apps.catalog apps.orders apps.finance apps.webhooks apps.mcp apps.marketing` → 40 tests OK (10 new).
 
+## Marketing tracking & consent (production pass)
+
+- **Consent**: `VisitorConsent` (unique per store + anonymous `visitor_id`); `POST/GET /api/v1/storefront/{slug}/tracking/consent`. Events are gated per category: GA4/GTM need analytics consent, Meta/TikTok need marketing consent. Client-supplied consent flags are ignored; the server resolves flags from its own record. Stores default to `settings.tracking.consent_required = true` (set false to opt out).
+- **Client engine** (`frontend/src/lib/tracking.ts` + `ConsentBanner.tsx`): no tracker script or event loads before consent. GTM, GA4, Meta Pixel and TikTok Pixel load lazily per allowed category with Google Consent Mode v2 defaults; provider scoping uses `fbq('trackSingle', id)`, `gtag(..., {send_to})` and `ttq.instance(id)` so one store's events never hit another store's pixels. Consent choice is persisted per store slug in localStorage.
+- **Unified events**: PageView, ViewContent, AddToCart, InitiateCheckout, OrderCreated, OrderConfirmed, OrderShipped, OrderDelivered, Purchase. Mappings: Meta `OrderCreated`/`Purchase`; TikTok `PlaceAnOrder`/`CompletePayment`; GA4 `order_created`/`purchase`. PageView/ViewContent fire on storefront, funnel and landing pages; AddToCart/InitiateCheckout on storefront; OrderCreated on checkout success (browser + server with the same `order-{id}-created` event id for Meta/TikTok dedup; GA4 lifecycle events are server-only to avoid duplicates).
+- **Order lifecycle**: server events use deterministic ids (`order-{id}-created|confirmed|shipped|delivered`, `purchase-order-{id}`). Purchase is recorded only on COD delivery or approved digital payment; the browser no longer fires Purchase at COD checkout.
+- **Provider payloads**: Meta CAPI `data[0]` with `event_name/event_time/event_id/action_source/custom_data`, `access_token` in body (never URL); TikTok `/event/track/` with `Access-Token` header, `event_source`, `event_source_id`, `data[0]`; GA4 MP with `measurement_id/api_secret`, `client_id` (visitor id or server fallback) and curated params. Only curated non-PII fields are sent (value, currency, order id, product ids, item count); PII keys and email/phone patterns are stripped before storage.
+- **Public config**: storefront `store.tracking`, funnel `tracking`/`page_config`, landing page `tracking` include GTM, GA4, Meta/TikTok pixel ids, `consent_required` and `consent_policy_version`. Public IDs are format-validated on save and on read; secrets and server-side providers are never exposed. Checkout responses include `tracking_event_id`.
+
 ## Notes / open
 
-- Outbound HTTP transports (merchant webhooks and ad platforms) are mocked in tests; no live calls were made.
+- Outbound HTTP transports (merchant webhooks and ad platforms) are mocked in tests; no live calls were made to Meta/TikTok/Google. The browser check ran without external network access, so real SDK delivery was not confirmed against the platforms.
 - `publish_page` MCP tool is deferred to Phase 02 when storefront pages exist.
-- GTM/pixel (client-side) providers are exposed through public config only; GA4/Meta CAPI/TikTok Events are server-side.
+- Static server-rendered landing pages (`/s/{slug}/p/{page}` HTML) keep `script-src 'none'`; client tracking applies to the SPA storefront/funnel/page views.
+- TikTok multi-pixel relies on the documented `ttq.instance(id)` API; real multi-store behaviour on the live TikTok SDK is unverified here.
+- GTM containers configured externally are the merchant's responsibility; the platform pushes canonical event names with `event_id` into `dataLayer`.

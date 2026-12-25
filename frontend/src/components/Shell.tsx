@@ -41,12 +41,6 @@ const NAV_ENTRIES: NavEntry[] = [
     perm: "orders.read",
     children: [
       { key: "nav.orders.all", perm: "orders.read", to: "orders" },
-      { key: "nav.orders.abandoned", perm: "orders.read", soon: true },
-      { key: "nav.orders.noisy", perm: "orders.read", soon: true },
-      { key: "nav.orders.archived", perm: "orders.read", soon: true },
-      { key: "nav.orders.trash", perm: "orders.read", soon: true },
-      { key: "nav.orders.stats", perm: "orders.read", soon: true },
-      { key: "nav.orders.events", perm: "orders.read", soon: true },
     ],
   },
   {
@@ -57,10 +51,8 @@ const NAV_ENTRIES: NavEntry[] = [
     children: [
       { key: "nav.products.list", perm: "catalog.read", to: "products" },
       { key: "nav.inventory", perm: "inventory.read", to: "inventory" },
-      { key: "nav.products.categories", perm: "catalog.read", soon: true },
-      { key: "nav.products.stats", perm: "catalog.read", soon: true },
-      { key: "nav.products.coupons", perm: "catalog.read", soon: true },
-      { key: "nav.products.orderForm", perm: "catalog.read", soon: true },
+      { key: "nav.products.categories", perm: "catalog.read", to: "products?tab=categories" },
+      { key: "nav.products.coupons", perm: "catalog.read", to: "products?tab=coupons" },
     ],
   },
   { id: "studio", key: "nav.group.studio", icon: LayoutTemplate, perm: "funnels.read", to: "studio" },
@@ -315,7 +307,15 @@ function SidebarContent({
   const base = `/app/stores/${storeId}/`;
   const [openGroups, setOpenGroups] = useState<string[]>(() => readOpenGroups());
 
-  const isActive = (to: string) => location.pathname === base + to || location.pathname.startsWith(`${base}${to}/`);
+  const isActive = (to: string) => {
+    const [path, query] = to.split("?");
+    if (query) {
+      const wanted = new URLSearchParams(query).get("tab") ?? "products";
+      const current = new URLSearchParams(location.search).get("tab") ?? "products";
+      return location.pathname === base + path && current === wanted;
+    }
+    return location.pathname === base + path || location.pathname.startsWith(`${base}${path}/`);
+  };
   const activeGroup = NAV_ENTRIES.find((e) => e.children?.some((c) => c.to && isActive(c.to)))?.id;
 
   useEffect(() => {

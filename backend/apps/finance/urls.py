@@ -4,6 +4,7 @@ from apps.finance import views
 
 urlpatterns = [
     path("<int:store_id>/finance/kpis", views.KpiView.as_view()),
+    path("<int:store_id>/finance/report.pdf", views.FinanceReportPdfView.as_view()),
     path("<int:store_id>/reports/<str:report>", views.ReportView.as_view()),
     path("<int:store_id>/cod-settlements", views.CodSettlementListCreateView.as_view()),
     path("<int:store_id>/cod-settlements/<int:settlement_id>/transfer", views.CodSettlementTransferView.as_view()),

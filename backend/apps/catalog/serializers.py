@@ -266,11 +266,19 @@ class CouponSerializer(serializers.ModelSerializer):
 
 
 class ProductMediaUploadSerializer(serializers.Serializer):
-    file = serializers.FileField()
+    file = serializers.FileField(required=False)
+    url = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    kind = serializers.ChoiceField(choices=["image", "video"], required=False)
     alt = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
 
+    def validate(self, attrs):
+        if not attrs.get("file") and not str(attrs.get("url", "")).strip():
+            raise serializers.ValidationError({"file": ["Provide a file or a media URL."]})
+        return attrs
+
     def validate_file(self, value):
-        validate_media_upload(value)
+        if value is not None:
+            validate_media_upload(value)
         return value
 
 

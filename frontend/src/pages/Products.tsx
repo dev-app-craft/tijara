@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import { Archive, Edit3, ImagePlus, Package, Plus, Search, Tag, Trash2 } from "lucide-react";
 import { api, errorMessage } from "../lib/api";
 import { useDebounced, usePaged } from "../lib/hooks";
@@ -17,13 +18,16 @@ type Product = {
 };
 type Coupon = { id: number; code: string; kind: "fixed" | "percent"; value: string; min_purchase: string; max_uses: number | null; used_count: number; per_customer_limit: number; valid_from: string | null; valid_until: string | null; is_active: boolean; created_at: string };
 
-type VariantDraft = { name: string; sku: string; price_override: string; stock_quantity: string };
+type VariantDraft = { id?: number; name: string; sku: string; price_override: string; stock_quantity: string };
 
 export default function ProductsPage() {
   const { storeId, can } = useStore();
   const { t } = useI18n();
   const toast = useToast();
-  const [tab, setTab] = useState("products");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get("tab");
+  const tab = requestedTab === "categories" || requestedTab === "coupons" ? requestedTab : "products";
+  const setTab = (next: string) => setSearchParams(next === "products" ? {} : { tab: next }, { replace: true });
 
   return (
     <div>
@@ -51,6 +55,9 @@ function ProductsTab({ storeId, canWrite, toastPush }: { storeId: number; canWri
   const [form, setForm] = useState({ name: "", kind: "simple", category: "", price: "", compare_at_price: "", discount_percent: "0", tax_rate: "0", status: "draft", description: "" });
   const [variants, setVariants] = useState<VariantDraft[]>([{ name: "Default", sku: "", price_override: "", stock_quantity: "0" }]);
   const [file, setFile] = useState<File | null>(null);
+  const [mediaList, setMediaList] = useState<Media[]>([]);
+  const [mediaUrl, setMediaUrl] = useState("");
+  const [mediaKind, setMediaKind] = useState("auto");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [deleting, setDeleting] = useState<Product | null>(null);
@@ -59,13 +66,23 @@ function ProductsTab({ storeId, canWrite, toastPush }: { storeId: number; canWri
     setEditing(null);
     setForm({ name: "", kind: "simple", category: "", price: "", compare_at_price: "", discount_percent: "0", tax_rate: "0", status: "draft", description: "" });
     setVariants([{ name: "Default", sku: "", price_override: "", stock_quantity: "0" }]);
-    setFile(null); setErr(""); setOpen(true);
+    setFile(null); setMediaList([]); setMediaUrl(""); setMediaKind("auto"); setErr(""); setOpen(true);
   }
   function openEdit(p: Product) {
     setEditing(p);
     setForm({ name: p.name, kind: p.kind, category: p.category ? String(p.category) : "", price: p.price, compare_at_price: p.compare_at_price ?? "", discount_percent: p.discount_percent, tax_rate: p.tax_rate, status: p.status, description: p.description });
-    setVariants(p.variants.length ? p.variants.map((v) => ({ name: v.name, sku: v.sku, price_override: v.price_override ?? "", stock_quantity: String(v.stock_quantity) })) : [{ name: "Default", sku: "", price_override: "", stock_quantity: "0" }]);
-    setFile(null); setErr(""); setOpen(true);
+    setVariants(p.variants.length ? p.variants.map((v) => ({ id: v.id, name: v.name, sku: v.sku, price_override: v.price_override ?? "", stock_quantity: String(v.stock_quantity) })) : [{ name: "Default", sku: "", price_override: "", stock_quantity: "0" }]);
+    setFile(null); setMediaList(p.media ?? []); setMediaUrl(""); setMediaKind("auto"); setErr(""); setOpen(true);
+  }
+
+  async function deleteMedia(mediaId: number) {
+    if (!editing) return;
+    try {
+      await api(`/api/v1/stores/${storeId}/products/${editing.id}/media/${mediaId}`, { method: "DELETE" });
+      setMediaList((m) => m.filter((x) => x.id !== mediaId));
+      toastPush("success", t("common.deleted"));
+      list.reload();
+    } catch (e) { toastPush("error", errorMessage(e)); }
   }
 
   async function uploadMedia(productId: number, f: File) {
@@ -99,8 +116,21 @@ function ProductsTab({ storeId, canWrite, toastPush }: { storeId: number; canWri
         const created = await api<Product>(`/api/v1/stores/${storeId}/products`, { method: "POST", json: payload });
         productId = created.id;
       }
+      if (editing) {
+        for (const v of variants) {
+          if (!v.id) continue;
+          await api(`/api/v1/stores/${storeId}/products/${productId}/variants/${v.id}`, { method: "PATCH", json: { price_override: v.price_override || null, stock_quantity: Number(v.stock_quantity) || 0 } });
+        }
+      }
       if (file) {
         try { await uploadMedia(productId, file); } catch (e) { toastPush("error", errorMessage(e)); }
+      }
+      if (mediaUrl.trim()) {
+        try {
+          const body: Record<string, unknown> = { url: mediaUrl.trim(), alt: form.name };
+          if (mediaKind !== "auto") body.kind = mediaKind;
+          await api(`/api/v1/stores/${storeId}/products/${productId}/media`, { method: "POST", json: body });
+        } catch (e) { toastPush("error", errorMessage(e)); }
       }
       toastPush("success", editing ? t("common.saved") : t("common.created"));
       setOpen(false);
@@ -167,7 +197,7 @@ function ProductsTab({ storeId, canWrite, toastPush }: { storeId: number; canWri
                       <tr key={p.id}>
                         <td>
                           <div className="flex items-center gap-3">
-                            {p.media[0] ? <img src={p.media[0].url} alt="" className="h-11 w-11 shrink-0 rounded-xl object-cover" style={{ border: "1px solid var(--tj-border)" }} /> : <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl" style={{ background: "var(--tj-accent-soft)", color: "var(--tj-accent)" }}><Package size={18} aria-hidden="true" /></span>}
+                            {p.media[0] && p.media[0].kind !== "video" ? <img src={p.media[0].url} alt="" className="h-11 w-11 shrink-0 rounded-xl object-cover" style={{ border: "1px solid var(--tj-border)" }} /> : <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl" style={{ background: "var(--tj-accent-soft)", color: "var(--tj-accent)" }}><Package size={18} aria-hidden="true" /></span>}
                             <div className="min-w-0"><div className="truncate font-semibold">{p.name}</div><div className="text-xs" style={{ color: "var(--tj-text-muted)" }}>{p.kind} {p.variants[0]?.sku ? `· ${p.variants[0].sku}` : ""}</div></div>
                           </div>
                         </td>
@@ -222,8 +252,31 @@ function ProductsTab({ storeId, canWrite, toastPush }: { storeId: number; canWri
           </Field>
           <Field label={t("products.imageUrl")} htmlFor="pr-image">
             <label htmlFor="pr-image" className="tj-btn w-full !justify-start"><ImagePlus size={16} aria-hidden="true" /><span className="truncate">{file ? file.name : t("common.choose")}</span></label>
-            <input id="pr-image" type="file" accept="image/*" className="tj-sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
+            <input id="pr-image" type="file" accept="image/*,video/mp4,video/webm" className="tj-sr-only" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           </Field>
+          <Field label="أو رابط صورة / فيديو" htmlFor="pr-media-url">
+            <div className="flex gap-2">
+              <input id="pr-media-url" className="tj-input min-w-0 flex-1" dir="ltr" placeholder="https://.../image.jpg أو .mp4" value={mediaUrl} onChange={(e) => setMediaUrl(e.target.value)} />
+              <select className="tj-select !w-24" aria-label="نوع الوسائط" value={mediaKind} onChange={(e) => setMediaKind(e.target.value)}>
+                <option value="auto">تلقائي</option><option value="image">صورة</option><option value="video">فيديو</option>
+              </select>
+            </div>
+          </Field>
+          {editing ? (
+            <div className="sm:col-span-2">
+              <h3 className="mb-2 text-sm font-bold">وسائط المنتج</h3>
+              {mediaList.length === 0 ? <p className="text-xs" style={{ color: "var(--tj-text-muted)" }}>لا توجد وسائط بعد.</p> : (
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {mediaList.map((m) => (
+                    <div key={m.id} className="tj-panel relative overflow-hidden p-2">
+                      {m.kind === "video" ? <video src={m.url} className="h-24 w-full rounded-lg object-cover" muted playsInline preload="metadata" /> : <img src={m.url} alt={m.alt} className="h-24 w-full rounded-lg object-cover" />}
+                      <div className="mt-1 flex items-center justify-between gap-1"><Badge>{m.kind === "video" ? "فيديو" : "صورة"}</Badge><Button size="sm" variant="ghost" icon={Trash2} onClick={() => void deleteMedia(m.id)} aria-label={t("common.delete")} /></div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : null}
           <div className="sm:col-span-2"><Field label={t("products.description")} htmlFor="pr-desc"><textarea id="pr-desc" className="tj-textarea" value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} /></Field></div>
 
           {(!editing || editing.kind === "variable") && (
@@ -234,8 +287,8 @@ function ProductsTab({ storeId, canWrite, toastPush }: { storeId: number; canWri
                   <div key={i} className="tj-panel grid gap-2 p-3 sm:grid-cols-4">
                     <input className="tj-input" placeholder={t("products.variantTitle")} aria-label={t("products.variantTitle")} value={v.name} disabled={Boolean(editing)} onChange={(e) => setVariants((vs) => vs.map((x, j) => j === i ? { ...x, name: e.target.value } : x))} />
                     <input className="tj-input" placeholder={t("products.variantSku")} aria-label={t("products.variantSku")} dir="ltr" value={v.sku} disabled={Boolean(editing)} onChange={(e) => setVariants((vs) => vs.map((x, j) => j === i ? { ...x, sku: e.target.value } : x))} />
-                    <input className="tj-input" type="number" min="0" step="0.01" placeholder={t("products.variantPrice")} aria-label={t("products.variantPrice")} dir="ltr" value={v.price_override} disabled={Boolean(editing)} onChange={(e) => setVariants((vs) => vs.map((x, j) => j === i ? { ...x, price_override: e.target.value } : x))} />
-                    <input className="tj-input" type="number" min="0" placeholder={t("products.variantStock")} aria-label={t("products.variantStock")} dir="ltr" value={v.stock_quantity} disabled={Boolean(editing)} onChange={(e) => setVariants((vs) => vs.map((x, j) => j === i ? { ...x, stock_quantity: e.target.value } : x))} />
+                    <input className="tj-input" type="number" min="0" step="0.01" placeholder={t("products.variantPrice")} aria-label={t("products.variantPrice")} dir="ltr" value={v.price_override} onChange={(e) => setVariants((vs) => vs.map((x, j) => j === i ? { ...x, price_override: e.target.value } : x))} />
+                    <input className="tj-input" type="number" min="0" placeholder={t("products.variantStock")} aria-label={t("products.variantStock")} dir="ltr" value={v.stock_quantity} onChange={(e) => setVariants((vs) => vs.map((x, j) => j === i ? { ...x, stock_quantity: e.target.value } : x))} />
                   </div>
                 ))}
               </div>

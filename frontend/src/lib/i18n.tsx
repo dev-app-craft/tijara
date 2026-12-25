@@ -339,6 +339,16 @@ const ar: Dict = {
   "shipping.noShipments": "لا توجد شحنات بعد. أنشئ شحنة من صفحة الطلب.",
   "shipping.goOrders": "الذهاب إلى الطلبات",
   "shipping.code": "رمز الشركة",
+  "shipping.configure": "المفاتيح والوضع",
+  "shipping.default": "افتراضي",
+  "shipping.modeSetting": "الوضع",
+  "shipping.modeLive": "حقيقي (Live)",
+  "shipping.modeMock": "تجريبي (Mock)",
+  "shipping.activate": "تفعيل الشركة",
+  "shipping.maskedHint": "محفوظ: {v}",
+  "shipping.emptyHint": "اتركه فارغاً للإبقاء على القيمة المحفوظة.",
+  "shipping.editTitle": "إعداد {name}",
+  "shipping.disabledForCarrier": "الشحن عبر هذه الشركة معطّل حتى توفير التوثيق الرسمي.",
   "shipping.supportsCod": "دفع عند الاستلام",
   "shipping.supportsCancel": "إلغاء الشحنة",
   "shipping.supportsWebhooks": "Webhooks",
@@ -914,6 +924,16 @@ const fr: Dict = {
   "shipping.noShipments": "Aucun envoi. Créez-en un depuis une commande.",
   "shipping.goOrders": "Aller aux commandes",
   "shipping.code": "Code",
+  "shipping.configure": "Clés et mode",
+  "shipping.default": "Par défaut",
+  "shipping.modeSetting": "Mode",
+  "shipping.modeLive": "Réel (Live)",
+  "shipping.modeMock": "Test (Mock)",
+  "shipping.activate": "Activer le transporteur",
+  "shipping.maskedHint": "Enregistré : {v}",
+  "shipping.emptyHint": "Laissez vide pour conserver la valeur enregistrée.",
+  "shipping.editTitle": "Configuration {name}",
+  "shipping.disabledForCarrier": "Ce transporteur est désactivé en attendant la documentation officielle.",
   "shipping.supportsCod": "Paiement à la livraison",
   "shipping.supportsCancel": "Annulation",
   "shipping.supportsWebhooks": "Webhooks",
@@ -1489,6 +1509,16 @@ const en: Dict = {
   "shipping.noShipments": "No shipments yet. Create one from an order.",
   "shipping.goOrders": "Go to orders",
   "shipping.code": "Code",
+  "shipping.configure": "Keys and mode",
+  "shipping.default": "Default",
+  "shipping.modeSetting": "Mode",
+  "shipping.modeLive": "Live",
+  "shipping.modeMock": "Mock (test)",
+  "shipping.activate": "Enable carrier",
+  "shipping.maskedHint": "Saved: {v}",
+  "shipping.emptyHint": "Leave empty to keep the saved value.",
+  "shipping.editTitle": "Configure {name}",
+  "shipping.disabledForCarrier": "Shipping through this carrier is disabled until official documentation is provided.",
   "shipping.supportsCod": "Cash on delivery",
   "shipping.supportsCancel": "Cancellation",
   "shipping.supportsWebhooks": "Webhooks",
@@ -1764,7 +1794,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       return s;
     };
     const intlLocale = locale === "ar" ? "ar-DZ" : locale === "fr" ? "fr-DZ" : "en-DZ";
-    const fmtNumber = (n: number, digits = 0) => new Intl.NumberFormat(intlLocale, { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(Number.isFinite(n) ? n : 0);
+    const isolateLtr = (value: string) => (dir === "rtl" ? `\u2066${value}\u2069` : value);
+    const rawNumber = (n: number, digits = 0) => new Intl.NumberFormat(intlLocale, { maximumFractionDigits: digits, minimumFractionDigits: digits }).format(Number.isFinite(n) ? n : 0);
+    const fmtNumber = (n: number, digits = 0) => isolateLtr(rawNumber(n, digits));
     const fmtMoney = (v: number | string | null | undefined) => {
       const n = typeof v === "string" ? Number(v) : v ?? 0;
       return `${fmtNumber(n, Math.abs(n % 1) > 0.004 ? 2 : 0)} ${t("common.currency")}`;
@@ -1773,7 +1805,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       if (!v) return "—";
       const d = new Date(v);
       if (Number.isNaN(d.getTime())) return String(v);
-      return new Intl.DateTimeFormat(intlLocale, { year: "numeric", month: "short", day: "numeric", ...(withTime ? { hour: "2-digit", minute: "2-digit" } : {}) }).format(d);
+      const formatted = new Intl.DateTimeFormat(intlLocale, { year: "numeric", month: "short", day: "numeric", ...(withTime ? { hour: "2-digit", minute: "2-digit" } : {}) }).format(d);
+      return locale === "ar" ? formatted : isolateLtr(formatted);
     };
     return { locale, dir, setLocale: setLocaleState, t, fmtNumber, fmtMoney, fmtDate };
   }, [locale, dir]);

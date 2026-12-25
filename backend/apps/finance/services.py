@@ -283,3 +283,76 @@ def render_pdf(doc):
     emit(snapshot)
     pdf.save()
     return buffer.getvalue()
+
+
+def render_finance_report_pdf(store, start, end):
+    """Latin/numeric financial report built from the store's real order and finance data."""
+    kpis = compute_kpis(store, start, end)
+    products = product_report(store, start, end)[:25]
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer, pagesize=A4)
+    width, height = A4
+    y = height - 60
+
+    def line(text, font="Helvetica", size=10):
+        nonlocal y
+        if y < 60:
+            pdf.showPage()
+            y = height - 60
+        pdf.setFont(font, size)
+        pdf.drawString(50, y, text)
+        y -= 16
+
+    line("Tijara DZ - Financial Report", "Helvetica-Bold", 16)
+    y -= 4
+    line(f"Store: {store.name}", "Helvetica", 11)
+    line(f"Period: {kpis['period']['from']} to {kpis['period']['to']}   Currency: DZD")
+    line(f"Generated: {timezone.localtime().strftime('%Y-%m-%d %H:%M')}")
+    y -= 10
+    line("Summary (estimated)", "Helvetica-Bold", 12)
+    rows = [
+        ("Orders", str(kpis["orders_count"])),
+        ("Delivered orders", str(kpis["delivered_orders_count"])),
+        ("Cancelled orders", str(kpis["cancelled_orders_count"])),
+        ("Gross sales (non-cancelled)", kpis["gross_sales"]),
+        ("Delivered revenue", kpis["delivered_revenue"]),
+        ("Returns count", str(kpis["returns_count"])),
+        ("Returns / refunds total", kpis["returns_total"]),
+        ("Shipping collected", kpis["shipping_collected"]),
+        ("COD commissions", kpis["commissions"]),
+        ("Net revenue (delivered - refunds - commissions)", kpis["net_revenue"]),
+        ("Cost of goods sold (COGS)", kpis["cogs"]),
+        ("Expenses", kpis["expenses_total"]),
+        ("Estimated net profit", kpis["estimated_profit"]),
+    ]
+    for label, value in rows:
+        if y < 60:
+            pdf.showPage()
+            y = height - 60
+        pdf.setFont("Helvetica", 10)
+        pdf.drawString(60, y, label)
+        pdf.drawRightString(width - 60, y, str(value))
+        y -= 16
+    y -= 10
+    line("Top products", "Helvetica-Bold", 12)
+    if products:
+        for row in products:
+            line(f"- {row['name'][:60]} | units {row['units']} | revenue {row['revenue']} DZD | orders {row['orders']}")
+    else:
+        line("- No non-cancelled order items in this period.")
+    y -= 10
+    line("Returns", "Helvetica-Bold", 12)
+    returns = ReturnRequest.objects.filter(
+        store=store, created_at__date__gte=start, created_at__date__lte=end,
+    ).select_related("order").order_by("-created_at")[:25]
+    returns = list(returns)
+    if returns:
+        for req in returns:
+            refunded = sum((r.amount for r in RefundRecord.objects.filter(return_request=req)), ZERO)
+            line(f"- Order {req.order.number} | status {req.status} | refunded {_money(refunded)} DZD")
+    else:
+        line("- No return requests in this period.")
+    y -= 12
+    line(kpis["profit_note"], "Helvetica-Oblique", 8)
+    pdf.save()
+    return buffer.getvalue()
